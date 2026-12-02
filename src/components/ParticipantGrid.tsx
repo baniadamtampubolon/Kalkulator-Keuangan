@@ -1457,6 +1457,7 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
       {modalRiilRow && (
         <ModalRiil
           row={modalRiilRow}
+          berangkatDari={header.berangkatDari}
           isOpen={true}
           onClose={() => setModalRiilRow(null)}
           onSave={(items) => {

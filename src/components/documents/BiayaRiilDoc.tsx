@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { HeaderData, ParticipantRow, ActiveCostKey } from "@/lib/types";
+import { buildRiilItemsForRow } from "@/lib/riilHelper";
 import { Printer, Edit3, RotateCcw } from "lucide-react";
 import { PrintAutoFitSheet } from "./PrintAutoFitSheet";
 
@@ -184,81 +185,8 @@ export const BiayaRiilDoc: React.FC<BiayaRiilDocProps> = ({
         {displayedRows.map((activeRow, index) => {
           const tanggalCetak = formatDateIndo(activeRow.tanggalMulai || header.tanggalSpd || new Date().toISOString());
 
-          // Build riil items dynamically and strictly synchronized with active inputs
-          interface RiilLine {
-            id: string;
-            uraian: string;
-            amount: number;
-          }
-
-          const items: RiilLine[] = [];
-          let itemCounter = 1;
-
-          // 1. Transportasi Darat PP
-          if (activeCols.transportasiDarat && (activeRow.transportasiDarat || 0) > 0) {
-            items.push({
-              id: String(itemCounter++),
-              uraian: "Transportasi Darat PP",
-              amount: activeRow.transportasiDarat,
-            });
-          }
-
-          // 2. Transportasi Lokal di Daerah Tujuan
-          if (activeCols.transportasiLokal && (activeRow.transportasiLokal || 0) > 0) {
-            items.push({
-              id: String(itemCounter++),
-              uraian: "Transportasi Lokal Daerah Tujuan",
-              amount: activeRow.transportasiLokal,
-            });
-          }
-
-          // 3. Transportasi Jakarta PP
-          if (activeCols.transportJakartaPp && (activeRow.transportJakartaPp || 0) > 0) {
-            items.push({
-              id: String(itemCounter++),
-              uraian: "Transportasi Jakarta PP",
-              amount: activeRow.transportJakartaPp,
-            });
-          }
-
-          // 4. Transportasi Daerah PP
-          if (activeCols.transportDaerahPp && (activeRow.transportDaerahPp || 0) > 0) {
-            items.push({
-              id: String(itemCounter++),
-              uraian: "Transportasi Daerah PP",
-              amount: activeRow.transportDaerahPp,
-            });
-          }
-
-          // 3. Pengeluaran Riil (from Modal Riil / Itemized)
-          if (activeCols.pengRill && (activeRow.pengRill || 0) > 0) {
-            if (Array.isArray(activeRow.riilItems) && activeRow.riilItems.length > 0) {
-              activeRow.riilItems.forEach((rit) => {
-                if (Number(rit.amount) > 0) {
-                  items.push({
-                    id: String(itemCounter++),
-                    uraian: rit.uraian || "Pengeluaran Riil Lainnya",
-                    amount: Number(rit.amount),
-                  });
-                }
-              });
-            } else {
-              items.push({
-                id: String(itemCounter++),
-                uraian: "Pengeluaran Riil Lainnya",
-                amount: activeRow.pengRill,
-              });
-            }
-          }
-
-          // Fallback if no riil cost is active
-          if (items.length === 0) {
-            items.push({
-              id: "1",
-              uraian: "Transportasi Darat PP / Pengeluaran Riil",
-              amount: activeRow.transportasiDarat || 0,
-            });
-          }
+          // Build riil items dynamically (setiap rute transport dipecah satu per satu, tidak ditulis PP)
+          const items = buildRiilItemsForRow(activeRow, header, activeCols);
 
           const totalRiil = items.reduce((acc, it) => acc + (Number(it.amount) || 0), 0);
 

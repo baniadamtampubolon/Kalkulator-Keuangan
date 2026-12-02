@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { ParticipantRow, RiilItem, TicketDetail, HotelDetail } from "@/lib/types";
+import { buildDefaultModalRiilItems } from "@/lib/riilHelper";
 import { X, Plus, Trash2, Plane, Hotel, DollarSign, FileSpreadsheet } from "lucide-react";
 import { CurrencyInput } from "./CurrencyInput";
 
@@ -1169,40 +1170,39 @@ export const ModalSpjExtra: React.FC<ModalSpjExtraProps> = ({ row, isOpen, onClo
 // ============================================================================
 interface ModalRiilProps {
   row: ParticipantRow;
+  berangkatDari?: string;
   isOpen: boolean;
   onClose: () => void;
   onSave: (items: RiilItem[]) => void;
 }
 
-export const ModalRiil: React.FC<ModalRiilProps> = ({ row, isOpen, onClose, onSave }) => {
-  const [items, setItems] = useState<RiilItem[]>(() => {
-    if (Array.isArray(row.riilItems) && row.riilItems.length > 0) {
-      return row.riilItems;
-    }
-    if ((row.pengRill || 0) > 0) {
-      return [{ id: "1", uraian: "Pengeluaran Riil", amount: row.pengRill }];
-    }
-    return [
-      { id: "1", uraian: "Transportasi Darat PP (Taksi / Grab)", amount: 150000 },
-      { id: "2", uraian: "Transportasi Lokal Daerah Tujuan", amount: 150000 },
-    ];
-  });
+const getInitialRiilItems = (row: ParticipantRow, berangkatDari?: string): RiilItem[] => {
+  if (Array.isArray(row.riilItems) && row.riilItems.length > 0) {
+    return row.riilItems;
+  }
+  if ((row.pengRill || 0) > 0) {
+    return [{ id: "1", uraian: "Pengeluaran Riil", amount: row.pengRill }];
+  }
+  return buildDefaultModalRiilItems(row, berangkatDari);
+};
+
+export const ModalRiil: React.FC<ModalRiilProps> = ({
+  row,
+  berangkatDari,
+  isOpen,
+  onClose,
+  onSave,
+}) => {
+  const [items, setItems] = useState<RiilItem[]>(() =>
+    getInitialRiilItems(row, berangkatDari)
+  );
 
   useEffect(() => {
     if (!isOpen) return;
     Promise.resolve().then(() => {
-      if (Array.isArray(row.riilItems) && row.riilItems.length > 0) {
-        setItems(row.riilItems);
-      } else if ((row.pengRill || 0) > 0) {
-        setItems([{ id: "1", uraian: "Pengeluaran Riil", amount: row.pengRill }]);
-      } else {
-        setItems([
-          { id: "1", uraian: "Transportasi Darat PP (Taksi / Grab)", amount: 150000 },
-          { id: "2", uraian: "Transportasi Lokal Daerah Tujuan", amount: 150000 },
-        ]);
-      }
+      setItems(getInitialRiilItems(row, berangkatDari));
     });
-  }, [row.riilItems, row.pengRill, row.id, isOpen]);
+  }, [row, berangkatDari, isOpen]);
 
   if (!isOpen) return null;
 
