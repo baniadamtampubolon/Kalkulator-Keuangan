@@ -1159,6 +1159,7 @@ export default function Home() {
           SEWA: "REKAP_SPJ_SEWA_KENDARAAN",
           DIKLAT: "REKAP_SPJ_NARSUM",
           ATK: "REKAP_SPJ_ATK_SEMKIT",
+          MEETING: "REKAP_SPJ_PAKET_MEETING",
         };
         const targetRekapSheetName = sheetNameBySpj[currentSpjType] || "REKAP_SPJ";
 

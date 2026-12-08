@@ -1,6 +1,6 @@
 import { HeaderData, ParticipantRow, SpjDocType } from "./types";
 import { getSavedKegiatanList } from "./kegiatanHelper";
-import { calculatePengadaanTotals, getDefaultPengadaanItems, getDefaultPengadaanTax, getSpjTypeMeta } from "./pengadaanHelper";
+import { calculatePengadaanTotals, getDefaultPengadaanItems, getDefaultPengadaanTax, getPengadaanItemSubTotal, getSpjTypeMeta } from "./pengadaanHelper";
 
 export const STANDARD_REKAP_HEADERS = [
   "No SPBY",
@@ -142,6 +142,13 @@ export const REKAP_CATEGORY_LIST: RekapCategoryMeta[] = [
     shortLabel: "Rekap ATK & Semkit",
     sheetName: "REKAP_SPJ_ATK_SEMKIT",
     description: "Tabel rekapitulasi pengadaan ATK, seminar kit & PPh 22",
+  },
+  {
+    spjType: "MEETING",
+    label: "Rekap SPJ Paket Meeting",
+    shortLabel: "Rekap Paket Meeting",
+    sheetName: "REKAP_SPJ_PAKET_MEETING",
+    description: "Tabel rekapitulasi paket meeting fullboard/fullday/halfday & PPh 23",
   },
 ];
 
@@ -530,7 +537,17 @@ export function buildRekapPengadaanFromSavedKegiatanList(
     items.forEach((it, idx) => {
       const vol = Number(it.jumlah) || 0;
       const harga = Number(it.hargaSatuan) || 0;
-      const brutoItem = vol * harga;
+      const brutoItem = getPengadaanItemSubTotal(it);
+      const uraianItemLabel =
+        spjType === "MEETING"
+          ? [
+              it.uraian || "",
+              it.tanggal ? `Tgl: ${it.tanggal}` : "",
+              it.jumlahHari !== undefined ? `${it.jumlahHari} Hari` : "",
+            ]
+              .filter(Boolean)
+              .join(" • ")
+          : it.uraian || "";
       const ppnLabel =
         tax.ppnMode === "INCLUDE_11_111"
           ? "PPN 11/111 (Include)"
@@ -553,7 +570,7 @@ export function buildRekapPengadaanFromSavedKegiatanList(
         "Kode MAK": h.nomorMak || meta.defaultMak,
         "Item Detail": itemDetailFull,
         "No Item": idx + 1,
-        "Uraian Rincian Item": it.uraian || "",
+        "Uraian Rincian Item": uraianItemLabel,
         Volume: vol,
         Satuan: it.satuan || "Paket",
         "Harga Satuan": harga,

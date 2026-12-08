@@ -26,6 +26,7 @@ import {
   formatPegawaiBankRekening,
   getDefaultPengadaanItems,
   getPengadaanExampleItems,
+  getPengadaanItemSubTotal,
   getDefaultPengadaanTax,
   getPengadaanScenarioPresets,
   getSpjTypeMeta,
@@ -108,6 +109,7 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
   onNavigateTab,
 }) => {
   const spjType = header.spjType || "KONSUMSI";
+  const isMeeting = spjType === "MEETING";
   const spjMeta = getSpjTypeMeta(spjType);
   const targetRekapSheetName =
     spjType === "KONSUMSI"
@@ -116,6 +118,8 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
       ? "REKAP_SPJ_SEWA_KENDARAAN"
       : spjType === "DIKLAT"
       ? "REKAP_SPJ_NARSUM"
+      : spjType === "MEETING"
+      ? "REKAP_SPJ_PAKET_MEETING"
       : "REKAP_SPJ_ATK_SEMKIT";
   const scenarioPresets = useMemo(() => getPengadaanScenarioPresets(spjType), [spjType]);
 
@@ -230,7 +234,7 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
       ...it,
       id: it.id || `${spjType.toLowerCase()}-${idx + 1}`,
       no: idx + 1,
-      subTotal: (Number(it.hargaSatuan) || 0) * (Number(it.jumlah) || 0),
+      subTotal: getPengadaanItemSubTotal(it),
     }));
     setHeader((prev) => ({
       ...prev,
@@ -245,17 +249,24 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
   ) => {
     const updated = [...items];
     const current = { ...updated[index], [field]: value };
-    current.subTotal = (Number(current.hargaSatuan) || 0) * (Number(current.jumlah) || 0);
+    current.subTotal = getPengadaanItemSubTotal(current);
     updated[index] = current;
     handleUpdateItems(updated);
   };
 
   const handleAddRow = () => {
     const nextNo = items.length + 1;
+    const last = items[items.length - 1];
     const newRow: PengadaanItemRow = {
       id: `${spjType.toLowerCase()}-${nextNo}`,
       no: nextNo,
       uraian: "",
+      ...(isMeeting
+        ? {
+            tanggal: last?.tanggal || "",
+            jumlahHari: last?.jumlahHari !== undefined ? last.jumlahHari : 1,
+          }
+        : {}),
       hargaSatuan: 0,
       jumlah: 1,
       satuan: spjMeta.defaultSatuan,
@@ -276,7 +287,7 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
       ...last,
       id: `${spjType.toLowerCase()}-${nextNo}`,
       no: nextNo,
-      subTotal: (Number(last.hargaSatuan) || 0) * (Number(last.jumlah) || 0),
+      subTotal: getPengadaanItemSubTotal(last),
     };
     handleUpdateItems([...items, duplicated]);
   };
@@ -299,7 +310,7 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
         ...it,
         id: `${spjType.toLowerCase()}-${idx + 1}`,
         no: idx + 1,
-        subTotal: (Number(it.hargaSatuan) || 0) * (Number(it.jumlah) || 0),
+        subTotal: getPengadaanItemSubTotal(it),
       })),
       pengadaanTax: nextTax,
     }));
@@ -934,9 +945,19 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
             <thead>
               <tr className="bg-slate-100/80 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold">
                 <th className="p-2.5 text-center w-12 border-r border-slate-200 dark:border-slate-800">No</th>
-                <th className="p-2.5 text-left min-w-[240px] border-r border-slate-200 dark:border-slate-800">
+                <th className="p-2.5 text-left min-w-[220px] border-r border-slate-200 dark:border-slate-800">
                   Uraian Item / Barang / Jasa
                 </th>
+                {isMeeting && (
+                  <>
+                    <th className="p-2.5 text-left min-w-[175px] border-r border-slate-200 dark:border-slate-800">
+                      Tanggal Pelaksanaan
+                    </th>
+                    <th className="p-2.5 text-center w-28 border-r border-slate-200 dark:border-slate-800">
+                      Jumlah Hari
+                    </th>
+                  </>
+                )}
                 <th className="p-2.5 text-right w-44 border-r border-slate-200 dark:border-slate-800">
                   {spjMeta.colHargaLabel} (Rp)
                 </th>
@@ -954,7 +975,7 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-slate-900">
               {items.map((item, idx) => {
-                const rowSub = (Number(item.hargaSatuan) || 0) * (Number(item.jumlah) || 0);
+                const rowSub = getPengadaanItemSubTotal(item);
                 return (
                   <tr key={item.id || `${spjType}-${idx}`} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/60 transition-colors">
                     <td className="p-2 text-center font-mono font-bold text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800">
@@ -965,10 +986,44 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
                         type="text"
                         value={item.uraian}
                         onChange={(e) => handleItemFieldChange(idx, "uraian", e.target.value)}
-                        placeholder="Ketik uraian item (misal: Makan Siang, Kertas A4, Sewa Mobil)..."
+                        placeholder={
+                          isMeeting
+                            ? "Misal: Fullboard Single, Fullboard Twin..."
+                            : "Ketik uraian item (misal: Makan Siang, Kertas A4, Sewa Mobil)..."
+                        }
                         className="input-clean w-full h-9 px-3 text-xs font-medium"
                       />
                     </td>
+                    {isMeeting && (
+                      <>
+                        <td className="p-2 border-r border-slate-200 dark:border-slate-800">
+                          <input
+                            type="text"
+                            value={item.tanggal || ""}
+                            onChange={(e) => handleItemFieldChange(idx, "tanggal", e.target.value)}
+                            placeholder="Misal: 3 s/d 4 Desember 2026"
+                            className="input-clean w-full h-9 px-3 text-xs font-medium"
+                          />
+                        </td>
+                        <td className="p-2 border-r border-slate-200 dark:border-slate-800">
+                          <input
+                            type="number"
+                            min={0}
+                            step={1}
+                            value={item.jumlahHari !== undefined ? item.jumlahHari : 1}
+                            onChange={(e) =>
+                              handleItemFieldChange(
+                                idx,
+                                "jumlahHari",
+                                Math.max(0, Number(e.target.value) || 0)
+                              )
+                            }
+                            placeholder="1"
+                            className="input-clean w-full h-9 px-2.5 text-xs font-mono font-semibold text-center"
+                          />
+                        </td>
+                      </>
+                    )}
                     <td className="p-2 border-r border-slate-200 dark:border-slate-800">
                       <CurrencyInput
                         value={item.hargaSatuan}
@@ -1026,7 +1081,7 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
             </tbody>
             <tfoot>
               <tr className="bg-slate-100/90 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 font-bold text-slate-800 dark:text-slate-200">
-                <td colSpan={5} className="p-2.5 text-right border-r border-slate-200 dark:border-slate-800">
+                <td colSpan={isMeeting ? 7 : 5} className="p-2.5 text-right border-r border-slate-200 dark:border-slate-800">
                   Total Bruto Rincian ({items.length} Item):
                 </td>
                 <td className="p-2.5 text-right font-mono text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800">

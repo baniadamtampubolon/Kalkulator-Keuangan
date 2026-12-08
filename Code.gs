@@ -22,6 +22,7 @@ const SHEET_NAMES = {
   REKAP_SEWA: 'REKAP_SPJ_SEWA_KENDARAAN',
   REKAP_NARSUM: 'REKAP_SPJ_NARSUM',
   REKAP_ATK: 'REKAP_SPJ_ATK_SEMKIT',
+  REKAP_MEETING: 'REKAP_SPJ_PAKET_MEETING',
   ANGGARAN: 'MONITORING_ANGGARAN',
   ANGGARAN_TRX: 'MONITORING_ANGGARAN_TRX',
   LOGS: 'AUDIT_LOGS'
@@ -108,7 +109,7 @@ const DEFAULT_HEADERS = {
 };
 
 /**
- * Helper: Tentukan nama Sheet Rekap berdasarkan jenis SPJ Pengadaan (4 fitur SPJ baru)
+ * Helper: Tentukan nama Sheet Rekap berdasarkan jenis SPJ Pengadaan (5 fitur SPJ Pengadaan / Non-Perdin)
  */
 function getPengadaanSheetNameBySpjType(spjType) {
   const t = String(spjType || '').trim().toUpperCase();
@@ -116,6 +117,7 @@ function getPengadaanSheetNameBySpjType(spjType) {
   if (t === 'SEWA') return SHEET_NAMES.REKAP_SEWA;
   if (t === 'DIKLAT' || t === 'NARSUM') return SHEET_NAMES.REKAP_NARSUM;
   if (t === 'ATK' || t === 'SEMKIT') return SHEET_NAMES.REKAP_ATK;
+  if (t === 'MEETING' || t === 'PAKET MEETING' || t === 'PAKET_MEETING') return SHEET_NAMES.REKAP_MEETING;
   return null;
 }
 
@@ -124,7 +126,8 @@ function getAllPengadaanSheetNames() {
     SHEET_NAMES.REKAP_KONSUMSI,
     SHEET_NAMES.REKAP_SEWA,
     SHEET_NAMES.REKAP_NARSUM,
-    SHEET_NAMES.REKAP_ATK
+    SHEET_NAMES.REKAP_ATK,
+    SHEET_NAMES.REKAP_MEETING
   ];
 }
 
@@ -144,10 +147,11 @@ function SETUP_INITIAL_TABS() {
   getOrCreateSheet(ss, SHEET_NAMES.REKAP_SEWA, DEFAULT_HEADERS.REKAP_PENGADAAN);
   getOrCreateSheet(ss, SHEET_NAMES.REKAP_NARSUM, DEFAULT_HEADERS.REKAP_PENGADAAN);
   getOrCreateSheet(ss, SHEET_NAMES.REKAP_ATK, DEFAULT_HEADERS.REKAP_PENGADAAN);
+  getOrCreateSheet(ss, SHEET_NAMES.REKAP_MEETING, DEFAULT_HEADERS.REKAP_PENGADAAN);
   getOrCreateSheet(ss, SHEET_NAMES.ANGGARAN, DEFAULT_HEADERS.ANGGARAN);
   getOrCreateSheet(ss, SHEET_NAMES.ANGGARAN_TRX, DEFAULT_HEADERS.ANGGARAN_TRX);
   getOrCreateSheet(ss, SHEET_NAMES.LOGS, ['Timestamp', 'Action', 'Reference_ID', 'Details']);
-  Logger.log('✅ Inisialisasi 14 tab lembar kerja (termasuk Monitoring Anggaran & 4 sheet Rekap SPJ Baru) berhasil!');
+  Logger.log('✅ Inisialisasi 15 tab lembar kerja (termasuk Monitoring Anggaran & 5 sheet Rekap SPJ Non-Perdin) berhasil!');
 }
 
 function getSpreadsheet() {
@@ -225,13 +229,15 @@ function doGet(e) {
       const sewaSheet = getOrCreateSheet(ss, SHEET_NAMES.REKAP_SEWA, DEFAULT_HEADERS.REKAP_PENGADAAN);
       const narsumSheet = getOrCreateSheet(ss, SHEET_NAMES.REKAP_NARSUM, DEFAULT_HEADERS.REKAP_PENGADAAN);
       const atkSheet = getOrCreateSheet(ss, SHEET_NAMES.REKAP_ATK, DEFAULT_HEADERS.REKAP_PENGADAAN);
+      const meetingSheet = getOrCreateSheet(ss, SHEET_NAMES.REKAP_MEETING, DEFAULT_HEADERS.REKAP_PENGADAAN);
       return createJsonResponse({
         status: 'success',
         data: {
           konsumsi: sheetToObjects(konsumsiSheet),
           sewa: sheetToObjects(sewaSheet),
           narsum: sheetToObjects(narsumSheet),
-          atk: sheetToObjects(atkSheet)
+          atk: sheetToObjects(atkSheet),
+          meeting: sheetToObjects(meetingSheet)
         }
       });
     }
@@ -594,7 +600,10 @@ function doPost(e) {
           'DIKLAT': 'SPJ Narsum',
           'NARSUM': 'SPJ Narsum',
           'ATK': 'SPJ ATK dan Seminar Kit',
-          'SEMKIT': 'SPJ ATK dan Seminar Kit'
+          'SEMKIT': 'SPJ ATK dan Seminar Kit',
+          'MEETING': 'Paket Meeting',
+          'PAKET MEETING': 'Paket Meeting',
+          'PAKET_MEETING': 'Paket Meeting'
         };
         const jenisSpjLabel = spjLabelMap[spjType] || spjType;
         const itemDetailFull = (header.itemDetail || '001') + (header.keteranganItemDetail ? ' - ' + header.keteranganItemDetail : '');
@@ -609,8 +618,16 @@ function doPost(e) {
 
         itemsToWrite.forEach(function(it, idx) {
           const vol = Number(it.jumlah !== undefined ? it.jumlah : it.volume) || 0;
+          const hariMult = it.jumlahHari !== undefined ? Math.max(0, Number(it.jumlahHari) || 0) : 1;
           const harga = Number(it.hargaSatuan) || 0;
-          const brutoItem = vol * harga;
+          const brutoItem = hariMult * vol * harga;
+          const uraianRincianGas = (spjType === 'MEETING' || spjType === 'PAKET MEETING' || spjType === 'PAKET_MEETING')
+            ? [
+                it.uraian || '',
+                it.tanggal ? ('Tgl: ' + it.tanggal) : '',
+                it.jumlahHari !== undefined ? (it.jumlahHari + ' Hari') : ''
+              ].filter(Boolean).join(' • ')
+            : (it.uraian || '');
           const ppnLabel = tax.ppnMode === 'INCLUDE_11_111' ? 'PPN 11/111 (Include)' : (tax.ppnMode === 'MANUAL' ? 'PPN Manual' : 'Tanpa PPN');
 
           pengadaanBatch.push([
@@ -628,7 +645,7 @@ function doPost(e) {
             header.kodeMak || '',
             itemDetailFull,
             idx + 1,
-            it.uraian || '',
+            uraianRincianGas,
             vol,
             it.satuan || 'Paket',
             harga,

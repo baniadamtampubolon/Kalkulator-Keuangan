@@ -465,5 +465,6 @@ export const OPSI_PERIHAL_MEMORANDUM: string[] = [
   "Permintaan Pembayaran Langsung (LS) Honorarium",
   "Permintaan Pembayaran Langsung (LS) Seminar Kit",
   "Permintaan Pembayaran Langsung (LS) Biaya Diklat",
+  "Permintaan Pembayaran Langsung (LS) Paket Meeting",
 ];
 

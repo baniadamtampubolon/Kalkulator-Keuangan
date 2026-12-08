@@ -1,4 +1,4 @@
-import { Pegawai, PengadaanItemRow, PengadaanTaxConfig, SpjDocType } from "./types";
+import type { Pegawai, PengadaanItemRow, PengadaanTaxConfig, SpjDocType } from "./types";
 
 export interface SpjTypeMetadata {
   id: SpjDocType;
@@ -133,6 +133,25 @@ export const SPJ_TYPE_LIST: SpjTypeMetadata[] = [
     defaultSatuan: "Rim",
     satuanOptions: ["Rim", "Dus", "Lusin", "Pack", "Pak", "Pcs", "Buah", "Set", "Paket", "Unit", "Botol", "Roll"],
   },
+  {
+    id: "MEETING",
+    label: "Paket Meeting",
+    shortLabel: "Paket Meeting",
+    badgeColor: "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/70",
+    description: "Kuitansi, Memorandum & Daftar Nominatif Paket Meeting Fullboard / Fullday / Halfday (PPh 23)",
+    defaultMak: "524119",
+    defaultKomp: "CL.7458.ABR.006.051.0A",
+    defaultDetailKomp: "Koordinasi dan Evaluasi Kebijakan Tata Niaga",
+    defaultItemDetail: "004702",
+    defaultKeteranganItemDetail: "Biaya Pertemuan Full Day/Full Board di Luar Kota terkait Program Prioritas Nasional Bidang Tata Niaga dan Distribusi Pangan",
+    defaultPerihalMemo: "Permintaan Pembayaran Langsung (LS) Paket Meeting",
+    defaultUraianKegiatan:
+      "Penyediaan Fullboard Meeting Rapat Koordinasi Pengawasan Inspektorat Kementerian Koordinator Bidang Pangan",
+    colHargaLabel: "Harga",
+    colJumlahLabel: "Jumlah Pax",
+    defaultSatuan: "Pax",
+    satuanOptions: ["Pax", "Orang", "Kamar", "Paket", "Unit", "Hari"],
+  },
 ];
 
 export function getSpjTypeMeta(type?: SpjDocType): SpjTypeMetadata {
@@ -147,11 +166,12 @@ export function getDefaultPengadaanItems(type: SpjDocType): PengadaanItemRow[] {
       id: `${type.toLowerCase()}-1`,
       no: 1,
       uraian: "",
+      ...(type === "MEETING" ? { tanggal: "", jumlahHari: 1 } : {}),
       hargaSatuan: 0,
       jumlah: 1,
       satuan: meta.defaultSatuan || "Pak",
       subTotal: 0,
-      ppnJenis: type === "SEWA" || type === "DIKLAT" ? "NONE" : "INCLUDE",
+      ppnJenis: type === "SEWA" || type === "DIKLAT" || type === "MEETING" ? "NONE" : "INCLUDE",
     },
   ];
 }
@@ -262,6 +282,35 @@ export function getPengadaanExampleItems(type: SpjDocType): PengadaanItemRow[] {
         jumlah: 1,
         satuan: "Kali",
         subTotal: 5335000,
+        ppnJenis: "NONE",
+      },
+    ];
+  }
+
+  if (type === "MEETING") {
+    return [
+      {
+        id: "meeting-1",
+        no: 1,
+        uraian: "Fullboard Single",
+        tanggal: "3 s/d 4 Desember 2026",
+        jumlahHari: 1,
+        hargaSatuan: 1234500,
+        jumlah: 11,
+        satuan: "Pax",
+        subTotal: 1 * 1234500 * 11,
+        ppnJenis: "NONE",
+      },
+      {
+        id: "meeting-2",
+        no: 2,
+        uraian: "Fullboard Twin",
+        tanggal: "3 s/d 4 Desember 2026",
+        jumlahHari: 1,
+        hargaSatuan: 950000,
+        jumlah: 49,
+        satuan: "Pax",
+        subTotal: 1 * 950000 * 49,
         ppnJenis: "NONE",
       },
     ];
@@ -453,6 +502,61 @@ export function getPengadaanScenarioPresets(type: SpjDocType): PengadaanScenario
     ];
   }
 
+  if (type === "MEETING") {
+    return [
+      {
+        id: "meeting-fullboard",
+        label: "Fullboard Meeting (Single & Twin) — PPh 23 (2%)",
+        description: "Fullboard Single & Twin • Tanpa PPN + Potong PPh 23 (2%)",
+        items: getPengadaanExampleItems("MEETING"),
+        ppnMode: "NONE",
+        pphType: "PPH23_2",
+      },
+      {
+        id: "meeting-fullday",
+        label: "Fullday Meeting — PPh 23 (2%)",
+        description: "Paket Fullday Meeting hotel/ballroom • Tanpa PPN + Potong PPh 23 (2%)",
+        items: [
+          {
+            id: "meeting-1",
+            no: 1,
+            uraian: "Fullday Meeting",
+            tanggal: "3 Desember 2026",
+            jumlahHari: 1,
+            hargaSatuan: 450000,
+            jumlah: 40,
+            satuan: "Pax",
+            subTotal: 1 * 450000 * 40,
+            ppnJenis: "NONE",
+          },
+        ],
+        ppnMode: "NONE",
+        pphType: "PPH23_2",
+      },
+      {
+        id: "meeting-halfday",
+        label: "Halfday Meeting — PPh 23 (2%)",
+        description: "Paket Halfday Meeting hotel/ballroom • Tanpa PPN + Potong PPh 23 (2%)",
+        items: [
+          {
+            id: "meeting-1",
+            no: 1,
+            uraian: "Halfday Meeting",
+            tanggal: "3 Desember 2026",
+            jumlahHari: 1,
+            hargaSatuan: 350000,
+            jumlah: 40,
+            satuan: "Pax",
+            subTotal: 1 * 350000 * 40,
+            ppnJenis: "NONE",
+          },
+        ],
+        ppnMode: "NONE",
+        pphType: "PPH23_2",
+      },
+    ];
+  }
+
   // DIKLAT
   return [
     {
@@ -517,7 +621,7 @@ export function getDefaultPengadaanTax(
     };
   }
 
-  if (type === "SEWA") {
+  if (type === "SEWA" || type === "MEETING") {
     return {
       ppnMode: "NONE",
       ppnManualValue: 0,
@@ -555,13 +659,18 @@ export interface PengadaanCalculationResult {
   jumlahBersihRounded: number; // Pembulatan untuk Terbilang
 }
 
+export function getPengadaanItemSubTotal(item: PengadaanItemRow): number {
+  const hariMult =
+    item.jumlahHari !== undefined ? Math.max(0, Number(item.jumlahHari) || 0) : 1;
+  return hariMult * (Number(item.hargaSatuan) || 0) * (Number(item.jumlah) || 0);
+}
+
 export function calculatePengadaanTotals(
   items: PengadaanItemRow[] = [],
   tax?: PengadaanTaxConfig
 ): PengadaanCalculationResult {
   const subTotalBruto = items.reduce((acc, item) => {
-    const rowSub = (Number(item.hargaSatuan) || 0) * (Number(item.jumlah) || 0);
-    return acc + rowSub;
+    return acc + getPengadaanItemSubTotal(item);
   }, 0);
 
   const ppnMode = tax?.ppnMode || "NONE";

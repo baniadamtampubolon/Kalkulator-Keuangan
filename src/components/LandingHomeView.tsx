@@ -10,6 +10,7 @@ import {
   Car,
   Mic,
   Package,
+  Building2,
   ArrowUpRight,
   FolderKanban,
   ScrollText,
@@ -112,6 +113,19 @@ const SPJ_SQUARE_BLOCKS: SpjSquareBlock[] = [
     hoverAccent: "group-hover:text-amber-600 dark:group-hover:text-amber-400",
     hoverGlow: "from-amber-500/10 via-amber-400/5 to-transparent",
   },
+  {
+    no: "06",
+    type: "MEETING",
+    title: "Paket Meeting",
+    subtitle: "Kuitansi, Memorandum & Nominatif",
+    icon: Building2,
+    iconBg:
+      "bg-indigo-50/90 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border-indigo-100 dark:border-indigo-800/60 group-hover:bg-indigo-600 group-hover:text-white group-hover:border-indigo-600",
+    activeRing: "border-indigo-500 ring-2 ring-indigo-500/15 dark:ring-indigo-500/25",
+    hoverCard: "hover:border-indigo-300/90 dark:hover:border-indigo-700 hover:shadow-xl hover:shadow-indigo-500/10",
+    hoverAccent: "group-hover:text-indigo-600 dark:group-hover:text-indigo-400",
+    hoverGlow: "from-indigo-500/10 via-indigo-400/5 to-transparent",
+  },
 ];
 
 export const LandingHomeView: React.FC<LandingHomeViewProps> = ({
@@ -135,7 +149,7 @@ export const LandingHomeView: React.FC<LandingHomeViewProps> = ({
         className="pointer-events-none absolute inset-x-0 top-0 -z-10 mx-auto h-72 max-w-3xl rounded-full bg-gradient-to-b from-blue-100/45 via-slate-100/20 to-transparent blur-3xl dark:from-blue-950/25 dark:via-slate-900/10"
       />
 
-      <div className="max-w-6xl w-full mx-auto space-y-10 sm:space-y-12">
+      <div className="max-w-7xl w-full mx-auto space-y-10 sm:space-y-12">
         {/* =====================================================================
             1. HERO GREETING WITH OFFICIAL LOGO (Clean, Minimal Text)
            ===================================================================== */}
@@ -162,9 +176,9 @@ export const LandingHomeView: React.FC<LandingHomeViewProps> = ({
         </div>
 
         {/* =====================================================================
-            2. FIVE SQUARE BLOCKS (Hover Multi-Color Interactive Cards)
+            2. SIX SQUARE BLOCKS (Hover Multi-Color Interactive Cards)
            ===================================================================== */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 sm:gap-5">
           {SPJ_SQUARE_BLOCKS.map((block) => {
             const Icon = block.icon;
             const isSelected = currentSpjType === block.type;

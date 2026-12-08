@@ -170,16 +170,18 @@ export interface ParticipantRow {
   totalJumlah: number;
 }
 
-export type SpjDocType = "PERDIN" | "KONSUMSI" | "ATK" | "SEWA" | "DIKLAT";
+export type SpjDocType = "PERDIN" | "KONSUMSI" | "ATK" | "SEWA" | "DIKLAT" | "MEETING";
 
 export interface PengadaanItemRow {
   id: string;
   no: number;
   uraian: string;
+  tanggal?: string; // Digunakan pada Paket Meeting (misal: "3 s/d 4 Desember 2026")
+  jumlahHari?: number; // Digunakan pada Paket Meeting (misal: 1, 2)
   hargaSatuan: number;
   jumlah: number;
   satuan: string; // e.g., "Pak", "pax", "Rim", "Dus", "Lusin", "Pack", "Hari", "Kali"
-  subTotal: number; // hargaSatuan * jumlah
+  subTotal: number; // (jumlahHari || 1) * hargaSatuan * jumlah
   ppnJenis: "INCLUDE" | "NONE";
 }
 

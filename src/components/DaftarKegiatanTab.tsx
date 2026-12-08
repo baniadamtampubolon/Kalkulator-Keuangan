@@ -29,6 +29,7 @@ import {
   Car,
   Mic,
   Package,
+  Building2,
   Layers,
   FileText,
   Hash,
@@ -210,6 +211,7 @@ export const DaftarKegiatanTab: React.FC<DaftarKegiatanTabProps> = ({
   const countSewa = kegiatanList.filter((k) => k.header?.spjType === "SEWA").length;
   const countDiklat = kegiatanList.filter((k) => k.header?.spjType === "DIKLAT").length;
   const countAtk = kegiatanList.filter((k) => k.header?.spjType === "ATK").length;
+  const countMeeting = kegiatanList.filter((k) => k.header?.spjType === "MEETING").length;
   const totalAnggaran = kegiatanList.reduce((acc, k) => acc + (k.grandTotal || 0), 0);
   const totalPeserta = kegiatanList.reduce((acc, k) => acc + (k.jumlahPeserta || k.rows?.length || 0), 0);
 
@@ -445,6 +447,13 @@ export const DaftarKegiatanTab: React.FC<DaftarKegiatanTabProps> = ({
                 icon: Package,
                 accent: "text-slate-900 dark:text-white border-slate-900 dark:border-slate-100",
               },
+              {
+                id: "MEETING",
+                label: "Paket Meeting",
+                count: countMeeting,
+                icon: Building2,
+                accent: "text-slate-900 dark:text-white border-slate-900 dark:border-slate-100",
+              },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -559,6 +568,8 @@ export const DaftarKegiatanTab: React.FC<DaftarKegiatanTabProps> = ({
                   ? { Icon: Mic, color: "text-rose-600 dark:text-rose-400" }
                   : itemSpjType === "ATK"
                   ? { Icon: Package, color: "text-amber-600 dark:text-amber-400" }
+                  : itemSpjType === "MEETING"
+                  ? { Icon: Building2, color: "text-indigo-600 dark:text-indigo-400" }
                   : { Icon: Briefcase, color: "text-[#0071e3] dark:text-blue-400" };
               const SpjIcon = spjHighlight.Icon;
 

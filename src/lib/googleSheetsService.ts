@@ -1313,7 +1313,12 @@ export async function fetchKegiatanFromSheet(
 
       const inferredSpjType: HeaderData["spjType"] =
         existingLocal?.header?.spjType ||
-        (kotaTujuan === "Konsumsi" || keteranganMemo.toLowerCase().includes("konsumsi")
+        (kotaTujuan === "Paket Meeting" ||
+        keteranganMemo.toLowerCase().includes("paket meeting") ||
+        namaKegiatan.toLowerCase().includes("fullboard") ||
+        namaKegiatan.toLowerCase().includes("paket meeting")
+          ? "MEETING"
+          : kotaTujuan === "Konsumsi" || keteranganMemo.toLowerCase().includes("konsumsi")
           ? "KONSUMSI"
           : kotaTujuan === "Semkit & ATK" || keteranganMemo.toLowerCase().includes("atk")
           ? "ATK"

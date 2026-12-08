@@ -7,6 +7,7 @@ import {
   calculatePengadaanTotals,
   formatNominalExcel,
   getDefaultPengadaanItems,
+  getPengadaanItemSubTotal,
   getSpjTypeMeta,
 } from "@/lib/pengadaanHelper";
 import { Printer, Edit3, RotateCcw } from "lucide-react";
@@ -24,14 +25,30 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
   const [isEditMode, setIsEditMode] = useState(false);
   const [renderKey, setRenderKey] = useState(0);
 
-  const spjMeta = getSpjTypeMeta(header.spjType);
+  const spjType = header.spjType || "KONSUMSI";
+  const isMeeting = spjType === "MEETING";
+  const spjMeta = getSpjTypeMeta(spjType);
   const items: PengadaanItemRow[] =
     header.pengadaanItems && header.pengadaanItems.length > 0
       ? header.pengadaanItems
-      : getDefaultPengadaanItems(header.spjType || "KONSUMSI");
+      : getDefaultPengadaanItems(spjType);
 
   const tax = header.pengadaanTax;
   const calc = calculatePengadaanTotals(items, tax);
+
+  const meetingPphLabel =
+    tax?.pphType === "PPH22_1_5"
+      ? "Pph 22 (1,5%)"
+      : tax?.pphType === "PPH23_4"
+      ? "Pph 23 (4%)"
+      : tax?.pphType === "NONE"
+      ? "Pph (0%)"
+      : "Pph 23 (2%)";
+
+  const formatRpCompact = (val: number) => {
+    if (!val || isNaN(val)) return "-";
+    return `Rp${formatNominalExcel(val)}`;
+  };
 
   const formatDateIndo = (dStr: string) => {
     if (!dStr) return "";
@@ -214,7 +231,154 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
           </p>
         </div>
 
-        {/* Main Nominatif Table (Exact Excel Structure) */}
+        {/* Main Nominatif Table */}
+        {isMeeting ? (
+          <div className="overflow-x-auto space-y-3">
+            {/* Tabel 1: Rincian Paket Meeting */}
+            <table className="w-full table-fixed border-2 border-black border-collapse text-xs font-sans">
+              <colgroup>
+                <col className="w-[4%]" />
+                <col className="w-[22%]" />
+                <col className="w-[16%]" />
+                <col className="w-[9%]" />
+                <col className="w-[12%]" />
+                <col className="w-[5%]" />
+                <col className="w-[6%]" />
+                <col className="w-[13%]" />
+                <col className="w-[13%]" />
+              </colgroup>
+              <thead>
+                <tr className="border-b border-black font-bold text-center bg-white text-black">
+                  <th className="border-r border-black p-2">No</th>
+                  <th className="border-r border-black p-2">URAIAN</th>
+                  <th className="border-r border-black p-2">TANGGAL</th>
+                  <th className="border-r border-black p-2 leading-tight">
+                    JUMLAH
+                    <br />
+                    HARI
+                  </th>
+                  <th className="border-r border-black p-2">Harga</th>
+                  <th colSpan={2} className="border-r border-black p-2">
+                    Jumlah Pax
+                  </th>
+                  <th className="border-r border-black p-2">SUB TOTAL</th>
+                  <th className="p-2">TOTAL</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item, idx) => {
+                  const hariVal = item.jumlahHari !== undefined ? item.jumlahHari : 1;
+                  const rowSub = getPengadaanItemSubTotal(item);
+                  return (
+                    <tr key={item.id || idx} className="border-b border-black">
+                      <td className="border-r border-black p-2 text-center font-mono">
+                        {idx + 1}
+                      </td>
+                      <td className="border-r border-black p-2 text-left">
+                        {item.uraian || "-"}
+                      </td>
+                      <td className="border-r border-black p-2 text-center">
+                        {item.tanggal || tanggalCetak}
+                      </td>
+                      <td className="border-r border-black p-2 text-center font-mono whitespace-nowrap">
+                        {hariVal} &nbsp; Hari
+                      </td>
+                      <td className="border-r border-black p-2 text-right font-mono whitespace-nowrap">
+                        {item.hargaSatuan ? formatRpCompact(item.hargaSatuan) : "-"}
+                      </td>
+                      <td className="border-r border-black p-2 text-center font-mono">
+                        {item.jumlah || 0}
+                      </td>
+                      <td className="border-r border-black p-2 text-center">
+                        {item.satuan || spjMeta.defaultSatuan}
+                      </td>
+                      <td className="border-r border-black p-2 text-right font-mono font-bold whitespace-nowrap">
+                        {rowSub ? formatRpCompact(rowSub) : "-"}
+                      </td>
+                      <td className="p-2 text-right font-mono font-bold whitespace-nowrap">
+                        {rowSub ? formatRpCompact(rowSub) : "-"}
+                      </td>
+                    </tr>
+                  );
+                })}
+
+                <tr className="font-bold">
+                  <td colSpan={5} className="border-r border-black p-2 text-right uppercase">
+                    SUB TOTAL
+                  </td>
+                  <td colSpan={2} className="border-r border-black p-2"></td>
+                  <td className="border-r border-black p-2 text-right font-mono whitespace-nowrap text-[13px]">
+                    {formatRpCompact(calc.subTotalBruto)}
+                  </td>
+                  <td className="p-2 text-right font-mono whitespace-nowrap text-[13px]">
+                    {formatRpCompact(calc.subTotalBruto)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+
+            {/* Tabel 2: Potongan Pajak (PPh 23 / PPN), Jumlah & Terbilang */}
+            <table className="w-full table-fixed border-2 border-black border-collapse text-xs font-sans">
+              <colgroup>
+                <col className="w-[4%]" />
+                <col className="w-[22%]" />
+                <col className="w-[16%]" />
+                <col className="w-[9%]" />
+                <col className="w-[12%]" />
+                <col className="w-[5%]" />
+                <col className="w-[6%]" />
+                <col className="w-[13%]" />
+                <col className="w-[13%]" />
+              </colgroup>
+              <tbody>
+                {calc.nilaiPpn > 0 && (
+                  <tr className="border-b border-black font-bold">
+                    <td colSpan={4} className="border-r border-black p-1.5"></td>
+                    <td colSpan={3} className="border-r border-black p-1.5"></td>
+                    <td className="border-r border-black p-1.5 text-center">
+                      PPN ({tax?.ppnMode === "MANUAL" ? "Faktur" : "11/111"})
+                    </td>
+                    <td className="p-1.5 text-right font-mono whitespace-nowrap">
+                      {formatRpCompact(calc.nilaiPpn)}
+                    </td>
+                  </tr>
+                )}
+                <tr className="border-b border-black font-bold">
+                  <td colSpan={4} className="border-r border-black p-1.5"></td>
+                  <td colSpan={3} className="border-r border-black p-1.5"></td>
+                  <td className="border-r border-black p-1.5 text-center">
+                    {meetingPphLabel}
+                  </td>
+                  <td className="p-1.5 text-right font-mono whitespace-nowrap text-[13px]">
+                    {calc.nilaiPph > 0 ? formatRpCompact(calc.nilaiPph) : "Rp0"}
+                  </td>
+                </tr>
+                <tr className="border-b border-black font-bold">
+                  <td colSpan={8} className="border-r border-black p-1.5 text-right pr-3">
+                    Jumlah
+                  </td>
+                  <td className="p-1.5 text-right font-mono whitespace-nowrap text-[13px]">
+                    {formatRpCompact(calc.jumlahBersih)}
+                  </td>
+                </tr>
+                <tr className="font-bold">
+                  <td
+                    colSpan={2}
+                    className="border-r border-black p-2"
+                    style={{
+                      backgroundColor: "#7f7f7f",
+                      WebkitPrintColorAdjust: "exact",
+                      printColorAdjust: "exact",
+                    }}
+                  ></td>
+                  <td colSpan={7} className="p-2 text-center">
+                    Terbilang: {terbilang(calc.jumlahBersihRounded)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full border border-black border-collapse text-xs font-sans">
             <thead>
@@ -268,7 +432,7 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
 
             <tbody>
               {items.map((item, idx) => {
-                const rowSub = (Number(item.hargaSatuan) || 0) * (Number(item.jumlah) || 0);
+                const rowSub = getPengadaanItemSubTotal(item);
                 return (
                   <tr key={item.id || idx} className="border-b border-black">
                     <td className="border-r border-black p-2 text-center font-mono">
@@ -388,6 +552,7 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
             </tbody>
           </table>
         </div>
+        )}
 
         {/* 3 Signature Columns (Sesuai Excel Nominatif) */}
         <div className="pt-8 pb-4">
@@ -428,7 +593,9 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
             <div className="space-y-16 pl-8">
               <div className="space-y-0.5">
                 <p className="invisible select-none">.</p>
-                <p>Jakarta, {tanggalCetak}</p>
+                <p className={isMeeting ? "invisible select-none" : ""}>
+                  Jakarta, {tanggalCetak}
+                </p>
                 <p>{penerimaJabatanLabel}</p>
               </div>
               <div className="space-y-0.5">
