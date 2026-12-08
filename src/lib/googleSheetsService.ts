@@ -3,7 +3,11 @@ import { generateIdKegiatan, getSavedKegiatanList, sortKegiatanByNewest } from "
 import { buildRekapFromSavedKegiatanList, buildRekapPengadaanFromSavedKegiatanList, deduplicateRekapRows, isSameRekapRow } from "./rekapHelper";
 import { getMonthRoman } from "./calc";
 import { parseSpdNumber, saveLatestRegisteredSpdNumber } from "./spdHelper";
-import { calculatePengadaanTotals } from "./pengadaanHelper";
+import {
+  calculateHeaderPengadaanTotals,
+  isSkTimHeader,
+  skTimMembersToPengadaanItems,
+} from "./pengadaanHelper";
 import { saveCustomMemo, deleteCustomMemo, extractMemoSeqNumber } from "./memoHelper";
 import { ItemDetailItem, LIST_ITEM_DETAIL, getItemDetailByKode, getKomponenName } from "@/data/mak_akun";
 import {
@@ -1124,6 +1128,8 @@ export async function fetchKegiatanFromSheet(
               noSpby: parsed.header?.noSpby || String(item.no_spby || ""),
               jenisPerdin: (parsed.header?.jenisPerdin || item.jenis_perdin || "Perdin Luar Kota") as HeaderData["jenisPerdin"],
               berangkatDari: parsed.header?.berangkatDari || String(item.berangkat_dari || "Jakarta"),
+              narsumMode: parsed.header?.narsumMode || existingLocal?.header?.narsumMode,
+              skTimMembers: parsed.header?.skTimMembers || existingLocal?.header?.skTimMembers,
               pengadaanItems: parsed.header?.pengadaanItems || existingLocal?.header?.pengadaanItems,
               pengadaanTax: parsed.header?.pengadaanTax || existingLocal?.header?.pengadaanTax,
             };
@@ -1146,7 +1152,9 @@ export async function fetchKegiatanFromSheet(
               provinsiTujuan: parsed.provinsiTujuan || normalizedHeader.provinsiTujuan || "JAWA BARAT",
               jumlahPeserta:
                 normalizedHeader.spjType && normalizedHeader.spjType !== "PERDIN"
-                  ? normalizedHeader.pengadaanItems?.length || parsed.jumlahPeserta || normalizedRows.length
+                  ? isSkTimHeader(normalizedHeader)
+                    ? normalizedHeader.skTimMembers?.length || parsed.jumlahPeserta || normalizedRows.length
+                    : normalizedHeader.pengadaanItems?.length || parsed.jumlahPeserta || normalizedRows.length
                   : normalizedRows.length,
               grandTotal: parsed.grandTotal || normalizedRows.reduce((acc, r) => acc + (r.totalJumlah || 0), 0),
               header: normalizedHeader,
@@ -1369,6 +1377,8 @@ export async function fetchKegiatanFromSheet(
         noSpby: String(item.no_spby || ""),
         jenisPerdin: (item.jenis_perdin || "Perdin Luar Kota") as HeaderData["jenisPerdin"],
         berangkatDari: String(item.berangkat_dari || "Jakarta"),
+        narsumMode: existingLocal?.header?.narsumMode,
+        skTimMembers: existingLocal?.header?.skTimMembers,
         pengadaanItems: existingLocal?.header?.pengadaanItems,
         pengadaanTax: existingLocal?.header?.pengadaanTax,
       };
@@ -1554,9 +1564,13 @@ export async function savePerdinToGoogleSheet(
 
   const spjType = header.spjType || "PERDIN";
   const isPengadaan = spjType !== "PERDIN";
+  const isSkTim = isSkTimHeader(header);
+  const effectivePengadaanItems = isSkTim
+    ? skTimMembersToPengadaanItems(header.skTimMembers || [])
+    : header.pengadaanItems || [];
   const pengadaanCalc =
-    isPengadaan && header.pengadaanItems && header.pengadaanItems.length > 0
-      ? calculatePengadaanTotals(header.pengadaanItems, header.pengadaanTax)
+    isPengadaan && effectivePengadaanItems.length > 0
+      ? calculateHeaderPengadaanTotals(header)
       : null;
 
   const grandTotal =
@@ -1576,7 +1590,11 @@ export async function savePerdinToGoogleSheet(
     tanggalSpd: cleanTglSpd,
     kotaTujuan: header.kotaTujuanList?.[0] || "",
     provinsiTujuan: header.provinsiTujuan || "JAWA BARAT",
-    jumlahPeserta: isPengadaan ? (header.pengadaanItems?.length || validParticipants.length) : validParticipants.length,
+    jumlahPeserta: isSkTim
+      ? header.skTimMembers?.length || validParticipants.length
+      : isPengadaan
+      ? header.pengadaanItems?.length || validParticipants.length
+      : validParticipants.length,
     grandTotal,
     header: {
       ...header,
@@ -1627,7 +1645,7 @@ export async function savePerdinToGoogleSheet(
     anggaranPeriode: initialAnggaranSeed ? initialAnggaranSeed.meta.periode : undefined,
     pengadaan: isPengadaan
       ? {
-          items: header.pengadaanItems || [],
+          items: effectivePengadaanItems,
           tax: header.pengadaanTax || null,
           calc: pengadaanCalc,
         }
@@ -1675,7 +1693,9 @@ export async function savePerdinToGoogleSheet(
       penanggungJawabJabatan: header.penanggungJawabJabatan || "",
       grandTotal,
       statusDokumen: "FINAL",
-      pengadaanItems: header.pengadaanItems || [],
+      narsumMode: header.narsumMode || "NARSUM",
+      skTimMembers: header.skTimMembers || [],
+      pengadaanItems: effectivePengadaanItems,
       pengadaanTax: header.pengadaanTax || null,
       payload_json: JSON.stringify(fullSnapshot),
     },

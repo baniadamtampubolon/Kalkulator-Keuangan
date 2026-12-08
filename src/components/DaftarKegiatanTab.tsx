@@ -7,7 +7,7 @@ import {
   deleteKegiatanRecord,
   sortKegiatanByNewest,
 } from "@/lib/kegiatanHelper";
-import { getSpjTypeMeta } from "@/lib/pengadaanHelper";
+import { getSpjTypeMeta, isSkTimHeader } from "@/lib/pengadaanHelper";
 import { fetchKegiatanFromSheet, deleteKegiatanFromGoogleSheet } from "@/lib/googleSheetsService";
 import {
   Search,
@@ -158,6 +158,11 @@ export const DaftarKegiatanTab: React.FC<DaftarKegiatanTabProps> = ({
         (item.header?.nomorMak || "").toLowerCase().includes(term) ||
         (item.header?.pengadaanItems || []).some((it) =>
           (it.uraian || "").toLowerCase().includes(term)
+        ) ||
+        (item.header?.skTimMembers || []).some(
+          (m) =>
+            (m.nama || "").toLowerCase().includes(term) ||
+            (m.jabatan || "").toLowerCase().includes(term)
         ) ||
         (item.rows || []).some((r) =>
           (
@@ -557,6 +562,7 @@ export const DaftarKegiatanTab: React.FC<DaftarKegiatanTabProps> = ({
               const isCurrent = currentLoadedId === item.idKegiatan;
               const itemSpjType: SpjDocType = item.header?.spjType || "PERDIN";
               const isPengadaan = itemSpjType !== "PERDIN";
+              const isSkTim = isSkTimHeader(item.header);
               const meta = getSpjTypeMeta(itemSpjType);
 
               const spjHighlight =
@@ -608,6 +614,9 @@ export const DaftarKegiatanTab: React.FC<DaftarKegiatanTabProps> = ({
               const pengadaanItemsList = (item.header?.pengadaanItems || []).filter(
                 (it) => it.uraian && it.uraian.trim() !== ""
               );
+              const skTimMembersList = (item.header?.skTimMembers || []).filter(
+                (m) => (m.nama || m.jabatan || "").trim() !== ""
+              );
 
               return (
                 <div
@@ -631,7 +640,7 @@ export const DaftarKegiatanTab: React.FC<DaftarKegiatanTabProps> = ({
                         <span className="text-slate-300 dark:text-slate-700">·</span>
                         <span className={`inline-flex items-center gap-1 font-semibold ${spjHighlight.color}`}>
                           <SpjIcon className="w-3.5 h-3.5 shrink-0" />
-                          <span>{meta.shortLabel}</span>
+                          <span>{isSkTim ? "SK Tim" : meta.shortLabel}</span>
                         </span>
                         <span className="text-slate-300 dark:text-slate-700">·</span>
                         <span
@@ -709,7 +718,24 @@ export const DaftarKegiatanTab: React.FC<DaftarKegiatanTabProps> = ({
                           </div>
                         )}
 
-                        {isPengadaan && pengadaanItemsList.length > 0 ? (
+                        {isSkTim && skTimMembersList.length > 0 ? (
+                          <div
+                            className="inline-flex items-start gap-1.5 cursor-help"
+                            title={skTimMembersList
+                              .map(
+                                (m, i) =>
+                                  `${i + 1}. ${m.nama || "Anggota"}${m.jabatan ? ` (${m.jabatan})` : ""}${
+                                    m.satuan ? ` — Rp ${m.satuan.toLocaleString("id-ID")}` : ""
+                                  }`
+                              )
+                              .join("\n")}
+                          >
+                            <Users className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0 mt-0.5" />
+                            <span>
+                              {skTimMembersList.map((m) => m.nama || m.jabatan).join(", ")}
+                            </span>
+                          </div>
+                        ) : isPengadaan && pengadaanItemsList.length > 0 ? (
                           <div
                             className="inline-flex items-start gap-1.5 cursor-help"
                             title={pengadaanItemsList
@@ -754,7 +780,9 @@ export const DaftarKegiatanTab: React.FC<DaftarKegiatanTabProps> = ({
                       <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
                         <Users className="w-3 h-3 text-slate-400 shrink-0" />
                         <span>
-                          {isPengadaan
+                          {isSkTim
+                            ? `${item.header?.skTimMembers?.length || item.jumlahPeserta || 1} Orang`
+                            : isPengadaan
                             ? `${item.header?.pengadaanItems?.length || item.jumlahPeserta || 1} Item`
                             : `${item.jumlahPeserta || participants.length || 1} Orang`}
                         </span>

@@ -9,9 +9,11 @@ import {
   getDefaultPengadaanItems,
   getPengadaanItemSubTotal,
   getSpjTypeMeta,
+  isSkTimHeader,
 } from "@/lib/pengadaanHelper";
 import { Printer, Edit3, RotateCcw } from "lucide-react";
 import { PrintAutoFitSheet } from "./PrintAutoFitSheet";
+import { SkTimDocumentSheet } from "./SkTimDocumentSheet";
 
 interface NominatifPengadaanDocProps {
   header: HeaderData;
@@ -24,6 +26,16 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
 }) => {
   const [isEditMode, setIsEditMode] = useState(false);
   const [renderKey, setRenderKey] = useState(0);
+
+  if (isSkTimHeader(header)) {
+    return (
+      <SkTimDocumentSheet
+        header={header}
+        variant="nominatif"
+        isBundleMode={isBundleMode}
+      />
+    );
+  }
 
   const spjType = header.spjType || "KONSUMSI";
   const isMeeting = spjType === "MEETING";

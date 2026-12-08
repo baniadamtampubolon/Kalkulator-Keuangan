@@ -13,6 +13,7 @@ import { BiayaRiilDoc } from "@/components/documents/BiayaRiilDoc";
 import { SppdDepanDoc } from "@/components/documents/SppdDepanDoc";
 import { KuitansiPengadaanDoc } from "@/components/documents/KuitansiPengadaanDoc";
 import { NominatifPengadaanDoc } from "@/components/documents/NominatifPengadaanDoc";
+import { TandaTerimaSkTimDoc } from "@/components/documents/TandaTerimaSkTimDoc";
 import { syncAllAutoFitSheets } from "@/components/documents/PrintAutoFitSheet";
 import { PengadaanSpjForm } from "@/components/PengadaanSpjForm";
 import { LandingHomeView } from "@/components/LandingHomeView";
@@ -75,9 +76,14 @@ import {
   SPJ_TYPE_LIST,
   getSpjTypeMeta,
   getDefaultPengadaanItems,
+  getDefaultSkTimMembers,
   getDefaultPengadaanTax,
-  calculatePengadaanTotals,
+  calculateHeaderPengadaanTotals,
   formatPegawaiBankRekening,
+  isSkTimHeader,
+  skTimMembersToPengadaanItems,
+  SK_TIM_DEFAULT_PERIHAL,
+  SK_TIM_DEFAULT_URAIAN,
 } from "@/lib/pengadaanHelper";
 import { saveCustomItemDetail } from "@/data/mak_akun";
 
@@ -653,20 +659,14 @@ export default function Home() {
         requestedMemo = generateNextMemoNumber(currentPool, undefined, header.tanggalMemo || today).nextMemoNumber;
       }
 
-      const itemsNow =
-        isPengadaanNow
-          ? header.pengadaanItems && header.pengadaanItems.length > 0
-            ? header.pengadaanItems
-            : getDefaultPengadaanItems(spjTypeNow)
-          : [];
       const currentGrandTotal = isPengadaanNow
-        ? calculatePengadaanTotals(itemsNow, header.pengadaanTax).subTotalBruto
+        ? calculateHeaderPengadaanTotals(header).subTotalBruto
         : rows.reduce((acc, r) => acc + (r.totalJumlah || 0), 0);
 
       const perihalText =
         (header.keteranganKegiatan && header.keteranganKegiatan.trim()) ||
         (header.keteranganMemo && header.keteranganMemo.trim()) ||
-        spjMetaNow.defaultPerihalMemo ||
+        (isSkTimHeader(header) ? SK_TIM_DEFAULT_PERIHAL : spjMetaNow.defaultPerihalMemo) ||
         "Permintaan Pembayaran Langsung (LS) Perjalanan Dinas";
 
       const res = await reserveMemoInGoogleSheet({
@@ -817,7 +817,10 @@ export default function Home() {
   // Switch between Perjalanan Dinas (PERDIN) and the 4 Pengadaan SPJ types (KONSUMSI, ATK, SEWA, DIKLAT)
   const handleSwitchSpjType = (nextType: SpjDocType) => {
     const meta = getSpjTypeMeta(nextType);
-    const allDefaultUraians = SPJ_TYPE_LIST.map((t) => t.defaultUraianKegiatan).filter(Boolean);
+    const allDefaultUraians = [
+      ...SPJ_TYPE_LIST.map((t) => t.defaultUraianKegiatan).filter(Boolean),
+      SK_TIM_DEFAULT_URAIAN,
+    ];
     const sharedPool = mergeAndSortMemoList(memoList);
 
     setHeader((prev) => {
@@ -856,6 +859,8 @@ export default function Home() {
       return {
         ...prev,
         spjType: nextType,
+        narsumMode: nextType === "DIKLAT" ? "NARSUM" : undefined,
+        skTimMembers: nextType === "DIKLAT" ? getDefaultSkTimMembers() : undefined,
         nomorMemo: assignedMemo,
         nomorKomp: "",
         detailKomponen: "",
@@ -876,7 +881,10 @@ export default function Home() {
       };
     });
 
-    if (nextType !== "PERDIN" && (activeTab === "rincian" || activeTab === "riil" || activeTab === "spd")) {
+    if (
+      activeTab === "tanda-terima" ||
+      (nextType !== "PERDIN" && (activeTab === "rincian" || activeTab === "riil" || activeTab === "spd"))
+    ) {
       setActiveTab("input");
     }
   };
@@ -983,6 +991,8 @@ export default function Home() {
       tanggalSpd: today,
       tanggalMemo: today,
       reservedMemo: undefined,
+      narsumMode: currentType === "DIKLAT" ? "NARSUM" : undefined,
+      skTimMembers: currentType === "DIKLAT" ? getDefaultSkTimMembers() : undefined,
       pengadaanItems: currentType === "PERDIN" ? undefined : getDefaultPengadaanItems(currentType),
       pengadaanTax:
         currentType === "PERDIN"
@@ -1008,7 +1018,9 @@ export default function Home() {
   const handleRequestCreateNew = (overrideType?: SpjDocType) => {
     const isPengadaan = Boolean(header.spjType && header.spjType !== "PERDIN");
     const hasValidData = isPengadaan
-      ? Boolean(header.keteranganKegiatan && header.keteranganKegiatan.trim() !== "")
+      ? Boolean(header.keteranganKegiatan && header.keteranganKegiatan.trim() !== "") ||
+        (isSkTimHeader(header) &&
+          (header.skTimMembers || []).some((m) => Boolean(m.nama?.trim()) || m.satuan > 0))
       : rows.some((r) =>
           Boolean((r.nama && r.nama.trim() !== "") || (r.namaExternal && r.namaExternal.trim() !== ""))
         );
@@ -1051,10 +1063,19 @@ export default function Home() {
     const spjMeta = getSpjTypeMeta(currentSpjType);
 
     if (isPengadaan) {
-      const items =
-        header.pengadaanItems && header.pengadaanItems.length > 0
-          ? header.pengadaanItems
-          : getDefaultPengadaanItems(currentSpjType);
+      const isSkTim = isSkTimHeader({
+        spjType: currentSpjType,
+        narsumMode: header.narsumMode,
+      });
+      const skTimMembers =
+        header.skTimMembers && header.skTimMembers.length > 0
+          ? header.skTimMembers
+          : getDefaultSkTimMembers();
+      const items = isSkTim
+        ? skTimMembersToPengadaanItems(skTimMembers)
+        : header.pengadaanItems && header.pengadaanItems.length > 0
+        ? header.pengadaanItems
+        : getDefaultPengadaanItems(currentSpjType);
       const tax =
         header.pengadaanTax ||
         getDefaultPengadaanTax(
@@ -1062,12 +1083,20 @@ export default function Home() {
           header.penanggungJawabNama || "Reni Sutaryo, S.Si., M.Adm.Pemb",
           header.penanggungJawabNip || "19791126200604 2 014"
         );
-      const calc = calculatePengadaanTotals(items, tax);
+      const calc = calculateHeaderPengadaanTotals({
+        ...header,
+        spjType: currentSpjType,
+        skTimMembers,
+        pengadaanItems: items,
+        pengadaanTax: tax,
+      });
 
-      if (items.length === 0 || calc.subTotalBruto <= 0) {
+      if ((isSkTim ? skTimMembers.length === 0 : items.length === 0) || calc.subTotalBruto <= 0) {
         setSaveFeedback({
           type: "error",
-          text: `Gagal menyimpan: Silakan isi minimal 1 item rincian ${spjMeta.shortLabel} dengan nominal di atas Rp 0.`,
+          text: isSkTim
+            ? "Gagal menyimpan: Silakan isi minimal 1 penerima Honorarium SK Tim dengan nominal di atas Rp 0."
+            : `Gagal menyimpan: Silakan isi minimal 1 item rincian ${spjMeta.shortLabel} dengan nominal di atas Rp 0.`,
         });
         return;
       }
@@ -1092,9 +1121,14 @@ export default function Home() {
           spjType: currentSpjType,
           idKegiatan,
           nomorMemo: nomorMemoToSave,
-          keteranganKegiatan: header.keteranganKegiatan || spjMeta.defaultUraianKegiatan,
-          keteranganMemo: header.keteranganMemo || spjMeta.defaultPerihalMemo,
-          pengadaanItems: items,
+          keteranganKegiatan:
+            header.keteranganKegiatan ||
+            (isSkTim ? SK_TIM_DEFAULT_URAIAN : spjMeta.defaultUraianKegiatan),
+          keteranganMemo:
+            header.keteranganMemo ||
+            (isSkTim ? SK_TIM_DEFAULT_PERIHAL : spjMeta.defaultPerihalMemo),
+          skTimMembers: isSkTim ? skTimMembers : header.skTimMembers,
+          pengadaanItems: isSkTim ? header.pengadaanItems : items,
           pengadaanTax: tax,
         };
         setHeader(updatedHeader);
@@ -1102,12 +1136,12 @@ export default function Home() {
         // Create a representative ParticipantRow so Daftar Kegiatan & Cloud Sync store the total & recipient
         const syntheticRow: ParticipantRow = {
           id: "1",
-          kodeNama: spjMeta.shortLabel,
+          kodeNama: isSkTim ? "SK Tim" : spjMeta.shortLabel,
           nama: tax.penerimaNama || header.penanggungJawabNama || "Penanggung Jawab Kegiatan",
           nip: tax.penerimaNip || header.penanggungJawabNip || "",
           golongan: "",
           jabatan: tax.penerimaJabatan?.replace(/,\s*$/, "") || "Penanggung Jawab Kegiatan",
-          tujuanKota: spjMeta.shortLabel,
+          tujuanKota: isSkTim ? "SK Tim" : spjMeta.shortLabel,
           tujuanProvinsi: "DKI JAKARTA",
           tanggalMulai: today,
           tanggalSelesai: today,
@@ -1167,11 +1201,13 @@ export default function Home() {
           {
             idKegiatan,
             kategori: "A",
-            namaKegiatan: updatedHeader.keteranganKegiatan || spjMeta.label,
+            namaKegiatan:
+              updatedHeader.keteranganKegiatan ||
+              (isSkTim ? "SPJ Honorarium SK Tim" : spjMeta.label),
             tanggalSpd: today,
-            kotaTujuan: spjMeta.shortLabel,
+            kotaTujuan: isSkTim ? "SK Tim" : spjMeta.shortLabel,
             provinsiTujuan: "DKI JAKARTA",
-            jumlahPeserta: items.length,
+            jumlahPeserta: isSkTim ? skTimMembers.length : items.length,
             grandTotal: calc.subTotalBruto,
             header: updatedHeader,
             rows: [syntheticRow],
@@ -1544,18 +1580,28 @@ export default function Home() {
 
   const currentSpjType: SpjDocType = header.spjType || "PERDIN";
   const isPengadaan = currentSpjType !== "PERDIN";
+  const isSkTimActive = isSkTimHeader(header);
+  const skTimMembersActive = isSkTimActive
+    ? header.skTimMembers && header.skTimMembers.length > 0
+      ? header.skTimMembers
+      : getDefaultSkTimMembers()
+    : [];
   const pengadaanItemsActive =
     header.pengadaanItems && header.pengadaanItems.length > 0
       ? header.pengadaanItems
       : isPengadaan
       ? getDefaultPengadaanItems(currentSpjType)
       : [];
-  const pengadaanCalcActive = calculatePengadaanTotals(pengadaanItemsActive, header.pengadaanTax);
+  const pengadaanCalcActive = calculateHeaderPengadaanTotals(header);
 
   const grandTotal = isPengadaan
     ? pengadaanCalcActive.subTotalBruto
     : rows.reduce((acc, r) => acc + (r.totalJumlah || 0), 0);
-  const activeCount = isPengadaan ? pengadaanItemsActive.length : rows.length;
+  const activeCount = isSkTimActive
+    ? skTimMembersActive.length
+    : isPengadaan
+    ? pengadaanItemsActive.length
+    : rows.length;
 
   return (
     <>
@@ -1580,6 +1626,7 @@ export default function Home() {
         participantCount={activeCount}
         totalExpenditure={grandTotal}
         spjType={currentSpjType}
+        narsumMode={header.narsumMode}
         onSelectSpjType={handleSwitchSpjType}
         activeRekapType={activeRekapType}
         onSelectRekapType={setActiveRekapType}
@@ -1605,6 +1652,7 @@ export default function Home() {
           participantCount={activeCount}
           totalExpenditure={grandTotal}
           spjType={currentSpjType}
+          narsumMode={header.narsumMode}
         />
 
         {/* Main Content Area */}
@@ -1816,6 +1864,14 @@ export default function Home() {
               />
             ))}
 
+          {/* Tab 4 (SK Tim): Tanda Terima */}
+          {activeTab === "tanda-terima" &&
+            (isSkTimActive ? (
+              <TandaTerimaSkTimDoc header={header} isBundleMode={Boolean(bundleDocsToPrint)} />
+            ) : (
+              <NominatifPengadaanDoc header={header} isBundleMode={Boolean(bundleDocsToPrint)} />
+            ))}
+
           {/* Tab 4: Rincian Biaya */}
           {activeTab === "rincian" && (
             <RincianBiayaDoc
@@ -1962,7 +2018,7 @@ export default function Home() {
 
       {/* Modal Cetak Bundel (Checklist Dokumen 1-Klik) */}
       <ModalCetakBundel
-        key={currentSpjType}
+        key={`${currentSpjType}-${header.narsumMode || "NARSUM"}`}
         isOpen={isBundleModalOpen}
         onClose={() => setIsBundleModalOpen(false)}
         spjType={currentSpjType}

@@ -6,7 +6,13 @@ import { Printer, Edit3, RotateCcw } from "lucide-react";
 import { parseMakHierarchy } from "@/data/mak_akun";
 import { terbilang } from "@/lib/terbilang";
 import { getDefaultMemoNumber } from "@/lib/calc";
-import { calculatePengadaanTotals, getSpjTypeMeta } from "@/lib/pengadaanHelper";
+import {
+  calculateHeaderPengadaanTotals,
+  getSpjTypeMeta,
+  isSkTimHeader,
+  SK_TIM_DEFAULT_PERIHAL,
+  SK_TIM_DEFAULT_URAIAN,
+} from "@/lib/pengadaanHelper";
 import { formatPerdinOrDiklatText, isDiklatUhActive } from "@/lib/diklatHelper";
 import {
   ANGGARAN_UPDATED_EVENT,
@@ -78,8 +84,9 @@ export const MemorandumDoc: React.FC<MemorandumDocProps> = ({
   };
 
   const isPengadaan = Boolean(header.spjType && header.spjType !== "PERDIN");
+  const isSkTim = isSkTimHeader(header);
   const spjMeta = getSpjTypeMeta(header.spjType);
-  const pengadaanCalc = calculatePengadaanTotals(header.pengadaanItems || [], header.pengadaanTax);
+  const pengadaanCalc = calculateHeaderPengadaanTotals(header);
 
   const grandTotal = isPengadaan
     ? pengadaanCalc.subTotalBruto
@@ -164,7 +171,7 @@ export const MemorandumDoc: React.FC<MemorandumDocProps> = ({
 
   const perihalText = formatPerdinOrDiklatText(
     header.keteranganMemo ||
-      spjMeta.defaultPerihalMemo ||
+      (isSkTim ? SK_TIM_DEFAULT_PERIHAL : spjMeta.defaultPerihalMemo) ||
       header.keteranganKegiatan ||
       (isDiklatMode
         ? "Permohonan Dana Pendidikan dan Pelatihan"
@@ -173,7 +180,7 @@ export const MemorandumDoc: React.FC<MemorandumDocProps> = ({
   );
   const judulKegiatan = formatPerdinOrDiklatText(
     header.keteranganKegiatan ||
-      spjMeta.defaultUraianKegiatan ||
+      (isSkTim ? SK_TIM_DEFAULT_URAIAN : spjMeta.defaultUraianKegiatan) ||
       header.keteranganMemo ||
       (isDiklatMode
         ? "Kegiatan Pendidikan dan Pelatihan"
@@ -196,7 +203,7 @@ export const MemorandumDoc: React.FC<MemorandumDocProps> = ({
       ? sudahAdaTanggal
         ? rawKegiatan
         : `${rawKegiatan} pada Tanggal ${formattedDateMulai}`
-      : `${spjMeta.defaultUraianKegiatan || "pelaksanaan kegiatan"} pada Tanggal ${formattedDateMulai}`
+      : `${(isSkTim ? SK_TIM_DEFAULT_URAIAN : spjMeta.defaultUraianKegiatan) || "pelaksanaan kegiatan"} pada Tanggal ${formattedDateMulai}`
     : rawKegiatan
     ? sudahAdaTanggal
       ? rawKegiatan

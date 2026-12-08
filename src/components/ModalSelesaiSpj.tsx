@@ -3,7 +3,11 @@
 import React from "react";
 import { HeaderData, ParticipantRow } from "@/lib/types";
 import { ActiveTab } from "./Navbar";
-import { calculatePengadaanTotals, getSpjTypeMeta } from "@/lib/pengadaanHelper";
+import {
+  calculateHeaderPengadaanTotals,
+  getSpjTypeMeta,
+  isSkTimHeader,
+} from "@/lib/pengadaanHelper";
 import {
   CheckCircle2,
   Printer,
@@ -47,8 +51,10 @@ export const ModalSelesaiSpj: React.FC<ModalSelesaiSpjProps> = ({
   if (!isOpen) return null;
 
   const isPengadaan = Boolean(header.spjType && header.spjType !== "PERDIN");
+  const isSkTim = isSkTimHeader(header);
   const spjMeta = getSpjTypeMeta(header.spjType);
-  const pengadaanCalc = calculatePengadaanTotals(header.pengadaanItems || [], header.pengadaanTax);
+  const spjLabelShort = isSkTim ? "SK Tim" : spjMeta.shortLabel;
+  const pengadaanCalc = calculateHeaderPengadaanTotals(header);
 
   const validRows = rows.filter(
     (r) => Boolean((r.nama && r.nama.trim() !== "") || (r.namaExternal && r.namaExternal.trim() !== ""))
@@ -57,7 +63,9 @@ export const ModalSelesaiSpj: React.FC<ModalSelesaiSpjProps> = ({
     ? pengadaanCalc.subTotalBruto
     : validRows.reduce((acc, r) => acc + (r.totalJumlah || 0), 0);
   const kotaTujuan = isPengadaan
-    ? spjMeta.label
+    ? isSkTim
+      ? "SPJ Honorarium SK Tim"
+      : spjMeta.label
     : header.isMultiProvinsi && header.provinsiTujuan2
     ? `${(header.kotaTujuanList || []).filter(Boolean).join(", ")} (${header.provinsiTujuan}) & ${(header.kotaTujuanList2 || []).filter(Boolean).join(", ")} (${header.provinsiTujuan2})`
     : (header.kotaTujuanList || []).filter(Boolean).join(", ") || header.provinsiTujuan || "Indonesia";
@@ -75,9 +83,17 @@ export const ModalSelesaiSpj: React.FC<ModalSelesaiSpjProps> = ({
 
   const documentItems = isPengadaan
     ? [
-        { id: "kwitansi", label: "Kuitansi SPJ", icon: Receipt, desc: `Format resmi ${spjMeta.shortLabel}` },
+        { id: "kwitansi", label: "Kuitansi SPJ", icon: Receipt, desc: `Format resmi ${spjLabelShort}` },
         { id: "memorandum", label: "Memorandum (3 Halaman)", icon: FileText, desc: "Nota dinas & lampiran anggaran" },
-        { id: "nominatif", label: "Daftar Nominatif", icon: FileSpreadsheet, desc: "Tabel item, PPN, PPh & bersih" },
+        {
+          id: "nominatif",
+          label: isSkTim ? "Nominatif SK Tim" : "Daftar Nominatif",
+          icon: FileSpreadsheet,
+          desc: isSkTim ? "Honorarium, PPh 21 & jumlah diterima" : "Tabel item, PPN, PPh & bersih",
+        },
+        ...(isSkTim
+          ? [{ id: "tanda-terima", label: "Tanda Terima SK Tim", icon: FileCheck, desc: "Daftar tanda terima & kolom paraf" }]
+          : []),
         { id: "daftar-memo", label: "Daftar Memorandum", icon: FolderKanban, desc: "Buku kendali nomor memorandum" },
       ]
     : [
@@ -110,8 +126,8 @@ export const ModalSelesaiSpj: React.FC<ModalSelesaiSpjProps> = ({
           </div>
           <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             {isCloudSynced
-              ? `SPJ ${spjMeta.shortLabel} Tersimpan ke Cloud`
-              : `SPJ ${spjMeta.shortLabel} Tersimpan Lokal`}
+              ? `SPJ ${spjLabelShort} Tersimpan ke Cloud`
+              : `SPJ ${spjLabelShort} Tersimpan Lokal`}
           </h2>
           {lastCloudSyncTime && isCloudSynced && (
             <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -161,7 +177,13 @@ export const ModalSelesaiSpj: React.FC<ModalSelesaiSpjProps> = ({
             </div>
             <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
               <Users className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
-              <span className="font-medium">{validRows.length} Personil</span>
+              <span className="font-medium">
+                {isSkTim
+                  ? `${(header.skTimMembers || []).length} Penerima`
+                  : isPengadaan
+                  ? `${(header.pengadaanItems || []).length} Item`
+                  : `${validRows.length} Personil`}
+              </span>
             </div>
           </div>
 

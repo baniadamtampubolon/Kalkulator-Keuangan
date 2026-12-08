@@ -1,4 +1,12 @@
-import type { Pegawai, PengadaanItemRow, PengadaanTaxConfig, SpjDocType } from "./types";
+import type {
+  HeaderData,
+  NarsumSubType,
+  Pegawai,
+  PengadaanItemRow,
+  PengadaanTaxConfig,
+  SkTimMemberRow,
+  SpjDocType,
+} from "./types";
 
 export interface SpjTypeMetadata {
   id: SpjDocType;
@@ -744,5 +752,168 @@ export function formatNominalExcel(val: number, maxFractionDigits = 2): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: maxFractionDigits,
   });
+}
+
+export const SK_TIM_DEFAULT_MAK = "521213";
+export const SK_TIM_DEFAULT_PERIHAL = "Permintaan Pembayaran Langsung (LS) Honorarium SK Tim";
+export const SK_TIM_DEFAULT_URAIAN = "Honorarium SK Tim";
+
+export interface ComputedSkTimMemberRow extends SkTimMemberRow {
+  jumlah: number;
+  pphRate: number;
+  nilaiPph: number;
+  jumlahDiterima: number;
+}
+
+/**
+ * Mengecek apakah dokumen saat ini berjenis SPJ Narsum dalam mode Honorarium SK Tim.
+ */
+export function isSkTimHeader(
+  header?: Pick<HeaderData, "spjType" | "narsumMode"> | null
+): boolean {
+  return header?.spjType === "DIKLAT" && header?.narsumMode === "SK_TIM";
+}
+
+/**
+ * Resolve mode Narsum aktif (default ke NARSUM bila belum diset).
+ */
+export function getNarsumMode(
+  header?: Pick<HeaderData, "narsumMode"> | null
+): NarsumSubType {
+  return header?.narsumMode === "SK_TIM" ? "SK_TIM" : "NARSUM";
+}
+
+/**
+ * Menghitung nominal PPh 21 dan jumlah bersih diterima untuk satu baris anggota SK Tim.
+ */
+export function computeSkTimMemberRow(row: SkTimMemberRow): ComputedSkTimMemberRow {
+  const satuan = Math.max(0, Number(row.satuan) || 0);
+  const pphRate = Math.max(0, Number(row.pphPercent) || 0);
+  const hasManualPph =
+    typeof row.pphAmount === "number" && Number.isFinite(row.pphAmount) && row.pphAmount >= 0;
+  const nilaiPph = hasManualPph
+    ? Math.round(row.pphAmount as number)
+    : Math.round((satuan * pphRate) / 100);
+  const jumlah = satuan;
+  const jumlahDiterima = Math.max(0, jumlah - nilaiPph);
+  return {
+    ...row,
+    satuan,
+    pphPercent: pphRate,
+    jumlah,
+    pphRate,
+    nilaiPph,
+    jumlahDiterima,
+  };
+}
+
+/**
+ * Baris awal default ketika user membuka mode SPJ SK Tim (tanpa perlu tambah pegawai).
+ */
+export function getDefaultSkTimMembers(): SkTimMemberRow[] {
+  return [
+    { id: "sktim-1", nama: "", jabatan: "", satuan: 0, pphPercent: 15 },
+    { id: "sktim-2", nama: "", jabatan: "", satuan: 0, pphPercent: 15 },
+  ];
+}
+
+/**
+ * Data contoh 24 anggota Honorarium SK Tim sesuai dokumen acuan.
+ */
+export function getSkTimExampleMembers(): SkTimMemberRow[] {
+  const entries: Array<[string, string, number, number]> = [
+    ["Dr. Ir. Kasan, M.M", "Sekretaris Kementerian Koordinator", 750000, 15],
+    ["Tatang Yuliono", "Deputi Bidang Koordinasi Tata Niaga dan Distribusi Pangan", 700000, 15],
+    ["Reni Sutaryo, S.Si., M.Adm.Pemb", "Inspektur", 650000, 15],
+    ["Erwana Firdaus, S.H., M.H.", "Kepala Biro Hukum dan Kerja Sama", 600000, 15],
+    ["Achmad Murman", "Koordinator Strategi Penerapan Tata Kelola Pemerintah", 500000, 15],
+    ["Santi Setiastuti", "Kepala Bagian Keuangan dan BMN", 500000, 15],
+    ["Gunawan", "Ketua Tim Peraturan Perundang-undangan", 500000, 15],
+    ["Devid Yohannis Muhammad", "Kepala Bagian SDM dan Organisasi", 500000, 15],
+    ["Prakosa Grahayudiandono", "Auditor Ahli Madya", 500000, 15],
+    ["Eka Pan Lestari Silaban", "Perancang Peraturan Perundang-Undangan Ahli Muda", 500000, 15],
+    ["Lina Widiyastuti", "Perancang Peraturan Perundang-Undangan Ahli Muda", 500000, 15],
+    ["Ide Juang Humantito", "Auditor Ahli Muda", 500000, 15],
+    ["Arif Wibowo, S.H., M.H.", "Auditor Ahli Muda", 500000, 15],
+    ["Azmi Nasution, S.Si., M.Si", "Perencana Ahli Muda", 500000, 15],
+    ["Tri Aswanto, SP", "Auditor Ahli Muda", 500000, 15],
+    ["Avanda Riezka, S.T", "Auditor Ahli Muda", 500000, 15],
+    ["Devi Aina Zuhria Dewi, S.E", "Auditor Ahli Pertama", 500000, 5],
+    ["Arlin Zulkarnain, SE., M.A", "Auditor Ahli Pertama", 500000, 5],
+    ["Akhmad Samudra Patrianto, S.H., M.H", "Analis Hukum Ahli Pertama", 500000, 5],
+    ["Noviarty Ningsi Sumirat, S.E", "Auditor Ahli Pertama", 500000, 5],
+    ["Elfi Syaffitri, S.E", "Analis Sumber Daya Manusia Aparatur Ahli Pertama", 500000, 5],
+    ["RR. Puspita Narastiti Apriliana", "Auditor Ahli Pertama", 500000, 5],
+    ["Ahmad Fadilah, S.Sn", "Analis SDM Aparatur Ahli Pertama", 500000, 5],
+    ["Devi Sucihati Maulidya", "Penelaah Teknis Kebijakan", 500000, 5],
+  ];
+  return entries.map(([nama, jabatan, satuan, pphPercent], idx) => ({
+    id: `example-sktim-${idx + 1}`,
+    nama,
+    jabatan,
+    satuan,
+    pphPercent,
+  }));
+}
+
+/**
+ * Menghitung rekap total Bruto, PPh 21, dan Jumlah Yang Diterima untuk seluruh daftar anggota SK Tim.
+ */
+export function calculateSkTimTotals(members: SkTimMemberRow[] = []): PengadaanCalculationResult {
+  const computed = members.map(computeSkTimMemberRow);
+  const subTotalBruto = computed.reduce((acc, row) => acc + row.jumlah, 0);
+  const nilaiPph = computed.reduce((acc, row) => acc + row.nilaiPph, 0);
+  const jumlahBersih = computed.reduce((acc, row) => acc + row.jumlahDiterima, 0);
+
+  return {
+    subTotalBruto,
+    nilaiPpn: 0,
+    dpp: subTotalBruto,
+    pphLabel: "PPH 21",
+    pph22Text: "",
+    pph23Text: "",
+    nilaiPph,
+    jumlahBersih,
+    jumlahBersihRounded: Math.round(jumlahBersih),
+  };
+}
+
+/**
+ * Mengonversi baris anggota SK Tim menjadi PengadaanItemRow agar kompatibel dengan Rekap & sinkronisasi Cloud.
+ */
+export function skTimMembersToPengadaanItems(
+  members: SkTimMemberRow[] = []
+): PengadaanItemRow[] {
+  return members.map((member, index) => {
+    const c = computeSkTimMemberRow(member);
+    const jabatanText = c.jabatan ? ` (${c.jabatan})` : "";
+    return {
+      id: c.id,
+      no: index + 1,
+      uraian: `${c.nama || "Anggota Tim"}${jabatanText} [PPh 21 ${c.pphRate}%: Rp${formatNominalExcel(c.nilaiPph)}]`,
+      hargaSatuan: c.satuan,
+      jumlah: 1,
+      satuan: "OB",
+      subTotal: c.jumlah,
+      ppnJenis: "NONE",
+    };
+  });
+}
+
+/**
+ * Helper terpadu: otomatis memilih kalkulasi SK Tim atau Pengadaan reguler dari header SPJ.
+ */
+export function calculateHeaderPengadaanTotals(
+  header?: Pick<
+    HeaderData,
+    "spjType" | "narsumMode" | "skTimMembers" | "pengadaanItems" | "pengadaanTax"
+  > | null
+): PengadaanCalculationResult {
+  if (isSkTimHeader(header)) {
+    return calculateSkTimTotals(header?.skTimMembers || []);
+  }
+  const spjType = header?.spjType || "KONSUMSI";
+  const tax = header?.pengadaanTax || getDefaultPengadaanTax(spjType);
+  return calculatePengadaanTotals(header?.pengadaanItems || [], tax);
 }
 

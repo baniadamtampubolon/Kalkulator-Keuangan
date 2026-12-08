@@ -1,6 +1,16 @@
 import { HeaderData, ParticipantRow, SpjDocType } from "./types";
 import { getSavedKegiatanList } from "./kegiatanHelper";
-import { calculatePengadaanTotals, getDefaultPengadaanItems, getDefaultPengadaanTax, getPengadaanItemSubTotal, getSpjTypeMeta } from "./pengadaanHelper";
+import {
+  calculateHeaderPengadaanTotals,
+  getDefaultPengadaanItems,
+  getDefaultPengadaanTax,
+  getPengadaanItemSubTotal,
+  getSpjTypeMeta,
+  isSkTimHeader,
+  SK_TIM_DEFAULT_PERIHAL,
+  SK_TIM_DEFAULT_URAIAN,
+  skTimMembersToPengadaanItems,
+} from "./pengadaanHelper";
 
 export const STANDARD_REKAP_HEADERS = [
   "No SPBY",
@@ -519,10 +529,12 @@ export function buildRekapPengadaanFromSavedKegiatanList(
     seenBatchIds.add(keg.idKegiatan);
 
     const h = keg.header;
-    const items =
-      h.pengadaanItems && h.pengadaanItems.length > 0
-        ? h.pengadaanItems
-        : getDefaultPengadaanItems(spjType);
+    const isSkTim = isSkTimHeader(h);
+    const items = isSkTim
+      ? skTimMembersToPengadaanItems(h.skTimMembers || [])
+      : h.pengadaanItems && h.pengadaanItems.length > 0
+      ? h.pengadaanItems
+      : getDefaultPengadaanItems(spjType);
     const tax =
       h.pengadaanTax ||
       getDefaultPengadaanTax(
@@ -530,7 +542,12 @@ export function buildRekapPengadaanFromSavedKegiatanList(
         h.penanggungJawabNama || "Reni Sutaryo, S.Si., M.Adm.Pemb",
         h.penanggungJawabNip || "19791126200604 2 014"
       );
-    const calc = calculatePengadaanTotals(items, tax);
+    const calc = calculateHeaderPengadaanTotals({
+      ...h,
+      spjType,
+      pengadaanItems: items,
+      pengadaanTax: tax,
+    });
     const itemDetailFull =
       (h.itemDetail || "001") + (h.keteranganItemDetail ? ` - ${h.keteranganItemDetail}` : "");
 
@@ -548,21 +565,26 @@ export function buildRekapPengadaanFromSavedKegiatanList(
               .filter(Boolean)
               .join(" • ")
           : it.uraian || "";
-      const ppnLabel =
-        tax.ppnMode === "INCLUDE_11_111"
-          ? "PPN 11/111 (Include)"
-          : tax.ppnMode === "MANUAL"
-          ? "PPN Manual"
-          : "Tanpa PPN";
+      const ppnLabel = isSkTim
+        ? "Tanpa PPN"
+        : tax.ppnMode === "INCLUDE_11_111"
+        ? "PPN 11/111 (Include)"
+        : tax.ppnMode === "MANUAL"
+        ? "PPN Manual"
+        : "Tanpa PPN";
 
       allRows.push({
         id_kegiatan: keg.idKegiatan,
-        "Jenis SPJ": meta.label,
+        "Jenis SPJ": isSkTim ? "SPJ Honorarium SK Tim" : meta.label,
         "Tanggal Kegiatan": keg.tanggalSpd || h.tanggalSpd || "",
         "Nomor Memo": h.nomorMemo || "",
         "Tanggal Memo": h.tanggalMemo || keg.tanggalSpd || "",
-        "Perihal Memo": h.keteranganMemo || meta.defaultPerihalMemo,
-        "Nama Kegiatan / Uraian Pembayaran": keg.namaKegiatan || h.keteranganKegiatan || meta.defaultUraianKegiatan,
+        "Perihal Memo":
+          h.keteranganMemo || (isSkTim ? SK_TIM_DEFAULT_PERIHAL : meta.defaultPerihalMemo),
+        "Nama Kegiatan / Uraian Pembayaran":
+          keg.namaKegiatan ||
+          h.keteranganKegiatan ||
+          (isSkTim ? SK_TIM_DEFAULT_URAIAN : meta.defaultUraianKegiatan),
         "No SPBY": h.noSpby || "",
         "No SPM": h.noSpm || "",
         "Kode Komponen": h.nomorKomp || meta.defaultKomp,

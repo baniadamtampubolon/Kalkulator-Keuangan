@@ -172,6 +172,17 @@ export interface ParticipantRow {
 
 export type SpjDocType = "PERDIN" | "KONSUMSI" | "ATK" | "SEWA" | "DIKLAT" | "MEETING";
 
+export type NarsumSubType = "NARSUM" | "SK_TIM";
+
+export interface SkTimMemberRow {
+  id: string;
+  nama: string;
+  jabatan: string;
+  satuan: number; // Honorarium bruto per orang
+  pphPercent: number; // Tarif PPh 21 (%), umum: 15, 5, 0
+  pphAmount?: number; // Override manual PPh 21; jika undefined dihitung otomatis
+}
+
 export interface PengadaanItemRow {
   id: string;
   no: number;
@@ -198,6 +209,8 @@ export interface PengadaanTaxConfig {
 
 export interface HeaderData {
   spjType?: SpjDocType;
+  narsumMode?: NarsumSubType;
+  skTimMembers?: SkTimMemberRow[];
   pengadaanItems?: PengadaanItemRow[];
   pengadaanTax?: PengadaanTaxConfig;
 

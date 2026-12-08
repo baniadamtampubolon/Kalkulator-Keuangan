@@ -9,7 +9,7 @@ import {
   Pegawai,
   SpjDocType,
 } from "@/lib/types";
-import { getSpjTypeMeta } from "@/lib/pengadaanHelper";
+import { getSpjTypeMeta, isSkTimHeader } from "@/lib/pengadaanHelper";
 import { KwitansiDoc } from "./documents/KwitansiDoc";
 import { MemorandumDoc } from "./documents/MemorandumDoc";
 import { NominatifDoc } from "./documents/NominatifDoc";
@@ -18,6 +18,7 @@ import { BiayaRiilDoc } from "./documents/BiayaRiilDoc";
 import { SppdDepanDoc } from "./documents/SppdDepanDoc";
 import { KuitansiPengadaanDoc } from "./documents/KuitansiPengadaanDoc";
 import { NominatifPengadaanDoc } from "./documents/NominatifPengadaanDoc";
+import { TandaTerimaSkTimDoc } from "./documents/TandaTerimaSkTimDoc";
 import { syncAllAutoFitSheets } from "./documents/PrintAutoFitSheet";
 import {
   X,
@@ -35,6 +36,7 @@ export type BundleDocId =
   | "kwitansi"
   | "memorandum"
   | "nominatif"
+  | "tanda-terima"
   | "rincian"
   | "riil"
   | "spd";
@@ -126,6 +128,41 @@ const PENGADAAN_BUNDLE_OPTIONS: BundleDocOption[] = [
   },
 ];
 
+const SK_TIM_BUNDLE_OPTIONS: BundleDocOption[] = [
+  {
+    id: "kwitansi",
+    orderLabel: "1",
+    title: "Kuitansi SPJ",
+    subtitle: "Kuitansi pembayaran honorarium SK Tim",
+    orientation: "Portrait",
+    icon: Receipt,
+  },
+  {
+    id: "memorandum",
+    orderLabel: "2",
+    title: "Memorandum (3 Halaman)",
+    subtitle: "Nota dinas, Lampiran MAK & Rincian Transfer",
+    orientation: "Portrait",
+    icon: FileText,
+  },
+  {
+    id: "nominatif",
+    orderLabel: "3",
+    title: "Nominatif Honorarium SK Tim",
+    subtitle: "Tabel honorarium, PPh 21 & jumlah diterima",
+    orientation: "Portrait",
+    icon: FileSpreadsheet,
+  },
+  {
+    id: "tanda-terima",
+    orderLabel: "4",
+    title: "Tanda Terima SK Tim",
+    subtitle: "Daftar penerimaan honorarium & kolom paraf",
+    orientation: "Portrait",
+    icon: FileCheck,
+  },
+];
+
 interface ModalCetakBundelProps {
   isOpen: boolean;
   onClose: () => void;
@@ -144,8 +181,13 @@ export const ModalCetakBundel: React.FC<ModalCetakBundelProps> = ({
   onStartPrintBundle,
 }) => {
   const isPengadaan = spjType !== "PERDIN";
+  const isSkTim = isSkTimHeader({ spjType, narsumMode: header.narsumMode });
   const spjMeta = getSpjTypeMeta(spjType);
-  const options = isPengadaan ? PENGADAAN_BUNDLE_OPTIONS : PERDIN_BUNDLE_OPTIONS;
+  const options = isSkTim
+    ? SK_TIM_BUNDLE_OPTIONS
+    : isPengadaan
+    ? PENGADAAN_BUNDLE_OPTIONS
+    : PERDIN_BUNDLE_OPTIONS;
 
   const [selectedIds, setSelectedIds] = useState<BundleDocId[]>(() =>
     options.map((o) => o.id)
@@ -187,7 +229,7 @@ export const ModalCetakBundel: React.FC<ModalCetakBundelProps> = ({
               <Layers className="w-4 h-4" />
             </div>
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Cetak Bundel Dokumen ({spjMeta.shortLabel})
+              Cetak Bundel Dokumen ({isSkTim ? "SK Tim" : spjMeta.shortLabel})
             </h2>
           </div>
 
@@ -347,12 +389,14 @@ export const BundlePrintContainer: React.FC<BundlePrintContainerProps> = ({
   onCloseBundle,
 }) => {
   const isPengadaan = spjType !== "PERDIN";
+  const isSkTim = isSkTimHeader({ spjType, narsumMode: header.narsumMode });
 
   const renderDoc = (id: BundleDocId) => {
     if (isPengadaan) {
       if (id === "kwitansi") return <KuitansiPengadaanDoc header={header} isBundleMode={true} />;
       if (id === "memorandum") return <MemorandumDoc header={header} rows={rows} isBundleMode={true} />;
       if (id === "nominatif") return <NominatifPengadaanDoc header={header} isBundleMode={true} />;
+      if (id === "tanda-terima") return <TandaTerimaSkTimDoc header={header} isBundleMode={true} />;
       return null;
     }
 
@@ -475,7 +519,7 @@ export const BundlePrintContainer: React.FC<BundlePrintContainerProps> = ({
       {/* Print-Only Bundled Documents Flow */}
       <div className="bundle-print-host w-full bg-white text-black">
         {selectedDocs.map((docId, idx) => {
-          const isLandscape = docId === "nominatif";
+          const isLandscape = docId === "nominatif" && !isSkTim;
           const orientationClass = isLandscape
             ? "bundle-doc-landscape"
             : "bundle-doc-portrait";

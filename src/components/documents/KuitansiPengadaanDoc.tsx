@@ -3,7 +3,12 @@
 import React, { useState } from "react";
 import { HeaderData } from "@/lib/types";
 import { terbilang } from "@/lib/terbilang";
-import { calculatePengadaanTotals, getSpjTypeMeta } from "@/lib/pengadaanHelper";
+import {
+  calculateHeaderPengadaanTotals,
+  getSpjTypeMeta,
+  isSkTimHeader,
+  SK_TIM_DEFAULT_URAIAN,
+} from "@/lib/pengadaanHelper";
 import { Printer, Edit3, RotateCcw } from "lucide-react";
 import { PrintAutoFitSheet } from "./PrintAutoFitSheet";
 
@@ -20,8 +25,9 @@ export const KuitansiPengadaanDoc: React.FC<KuitansiPengadaanDocProps> = ({
   const [renderKey, setRenderKey] = useState(0);
   const [useNetAmount, setUseNetAmount] = useState(false);
 
+  const isSkTim = isSkTimHeader(header);
   const spjMeta = getSpjTypeMeta(header.spjType);
-  const calc = calculatePengadaanTotals(header.pengadaanItems || [], header.pengadaanTax);
+  const calc = calculateHeaderPengadaanTotals(header);
 
   const nominalKuitansi = useNetAmount ? calc.jumlahBersihRounded : Math.round(calc.subTotalBruto);
 
@@ -48,7 +54,7 @@ export const KuitansiPengadaanDoc: React.FC<KuitansiPengadaanDocProps> = ({
     ? sudahAdaTanggal
       ? rawKegiatan
       : `${rawKegiatan} pada Tanggal ${tanggalCetak}`
-    : `${spjMeta.defaultUraianKegiatan} pada Tanggal ${tanggalCetak}`;
+    : `${isSkTim ? SK_TIM_DEFAULT_URAIAN : spjMeta.defaultUraianKegiatan} pada Tanggal ${tanggalCetak}`;
 
   // Signatories
   const bendaharaRaw = header.bendahara || "Raka Panji Wibowo, S.Kom, NIP. 19950408202012 1 001";
@@ -122,10 +128,10 @@ export const KuitansiPengadaanDoc: React.FC<KuitansiPengadaanDocProps> = ({
         <div className="space-y-0.5">
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              Dokumen 1: Kuitansi {spjMeta.label}
+              Dokumen 1: Kuitansi {isSkTim ? "SPJ Honorarium SK Tim" : spjMeta.label}
             </h3>
             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${spjMeta.badgeColor}`}>
-              {spjMeta.shortLabel}
+              {isSkTim ? "SK Tim" : spjMeta.shortLabel}
             </span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">

@@ -21,7 +21,7 @@ import {
   Home as HomeIcon,
   ChevronDown,
 } from "lucide-react";
-import { SpjDocType } from "@/lib/types";
+import { NarsumSubType, SpjDocType } from "@/lib/types";
 import { SPJ_TYPE_LIST } from "@/lib/pengadaanHelper";
 import { REKAP_CATEGORY_LIST } from "@/lib/rekapHelper";
 
@@ -39,6 +39,7 @@ interface ClassicSidebarProps {
   participantCount?: number;
   totalExpenditure?: number;
   spjType?: SpjDocType;
+  narsumMode?: NarsumSubType;
   onSelectSpjType?: (type: SpjDocType) => void;
   activeRekapType?: SpjDocType;
   onSelectRekapType?: (type: SpjDocType) => void;
@@ -58,6 +59,7 @@ export const ClassicSidebar: React.FC<ClassicSidebarProps> = ({
   participantCount = 0,
   totalExpenditure = 0,
   spjType = "PERDIN",
+  narsumMode = "NARSUM",
   onSelectSpjType,
   activeRekapType = "PERDIN",
   onSelectRekapType,
@@ -73,6 +75,7 @@ export const ClassicSidebar: React.FC<ClassicSidebarProps> = ({
   const isRekapSubmenuOpen = isRekapClickedOpen || isRekapHovered || activeTab === "rekap";
 
   const isPengadaan = spjType !== "PERDIN";
+  const isSkTim = spjType === "DIKLAT" && narsumMode === "SK_TIM";
 
   // Main Course: Documents of current SPJ
   const docTabs = isPengadaan
@@ -81,7 +84,8 @@ export const ClassicSidebar: React.FC<ClassicSidebarProps> = ({
         { id: "input", label: "Input & Kalkulator", icon: Calculator },
         { id: "kwitansi", label: "1. Kuitansi SPJ", icon: Receipt },
         { id: "memorandum", label: "2. Memorandum", icon: FileText },
-        { id: "nominatif", label: "3. Daftar Nominatif", icon: FileSpreadsheet },
+        { id: "nominatif", label: isSkTim ? "3. Nominatif SK Tim" : "3. Daftar Nominatif", icon: FileSpreadsheet },
+        ...(isSkTim ? [{ id: "tanda-terima", label: "4. Tanda Terima", icon: FileCheck }] : []),
       ]
     : [
         { id: "beranda", label: "Beranda (Pilih Jenis SPJ)", icon: HomeIcon },
@@ -462,7 +466,9 @@ export const ClassicSidebar: React.FC<ClassicSidebarProps> = ({
         {/* Sidebar Footer: Summary Card (macOS Status Style) */}
         <div className="p-3 bg-white/70 dark:bg-slate-900/70 border-t border-slate-200/70 dark:border-slate-800 space-y-1 text-xs">
           <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400">
-            <span className="font-medium">{participantCount} {isPengadaan ? "Item" : "Peserta"}</span>
+            <span className="font-medium">
+              {participantCount} {isSkTim ? "Orang" : isPengadaan ? "Item" : "Peserta"}
+            </span>
             <span className="font-mono font-bold text-slate-900 dark:text-white">
               Rp {totalExpenditure.toLocaleString("id-ID")}
             </span>

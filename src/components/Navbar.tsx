@@ -17,7 +17,7 @@ import {
   ArrowRight,
   Layers,
 } from "lucide-react";
-import { SpjDocType } from "@/lib/types";
+import { NarsumSubType, SpjDocType } from "@/lib/types";
 import { getSpjTypeMeta } from "@/lib/pengadaanHelper";
 
 export type ActiveTab =
@@ -27,6 +27,7 @@ export type ActiveTab =
   | "kwitansi"
   | "memorandum"
   | "nominatif"
+  | "tanda-terima"
   | "rincian"
   | "riil"
   | "spd"
@@ -49,6 +50,7 @@ interface NavbarProps {
   participantCount: number;
   totalExpenditure: number;
   spjType?: SpjDocType;
+  narsumMode?: NarsumSubType;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -64,8 +66,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   participantCount,
   totalExpenditure,
   spjType = "PERDIN",
+  narsumMode = "NARSUM",
 }) => {
   const isPengadaan = spjType !== "PERDIN";
+  const isSkTim = spjType === "DIKLAT" && narsumMode === "SK_TIM";
   const spjMeta = getSpjTypeMeta(spjType);
   const isBeranda = activeTab === "beranda";
 
@@ -76,7 +80,8 @@ export const Navbar: React.FC<NavbarProps> = ({
         { id: "input", label: "Input & Kalkulator", icon: Calculator },
         { id: "kwitansi", label: "1. Kuitansi SPJ", icon: Receipt },
         { id: "memorandum", label: "2. Memorandum", icon: FileText },
-        { id: "nominatif", label: "3. Daftar Nominatif", icon: FileSpreadsheet },
+        { id: "nominatif", label: isSkTim ? "3. Nominatif SK Tim" : "3. Daftar Nominatif", icon: FileSpreadsheet },
+        ...(isSkTim ? [{ id: "tanda-terima", label: "4. Tanda Terima", icon: FileCheck }] : []),
       ]
     : [
         { id: "beranda", label: "Beranda", icon: HomeIcon },
@@ -192,10 +197,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               {/* Live Metrics Pill */}
               <div className="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700 text-xs">
                 <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
-                  {spjMeta.shortLabel}
+                  {isSkTim ? "SK Tim" : spjMeta.shortLabel}
                 </span>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">
-                  {participantCount} {isPengadaan ? "Item" : "Peserta"}
+                  {participantCount} {isSkTim ? "Orang" : isPengadaan ? "Item" : "Peserta"}
                 </span>
                 <span className="w-1 h-1 rounded-full bg-slate-300 dark:bg-slate-600 shrink-0" />
                 <span className="font-bold text-slate-900 dark:text-white font-mono text-xs whitespace-nowrap">
@@ -237,6 +242,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     activeTab === "kwitansi" ||
                     activeTab === "memorandum" ||
                     activeTab === "nominatif" ||
+                    activeTab === "tanda-terima" ||
                     activeTab === "rincian" ||
                     activeTab === "riil" ||
                     activeTab === "spd";

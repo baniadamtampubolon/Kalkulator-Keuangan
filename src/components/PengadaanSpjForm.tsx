@@ -3,10 +3,12 @@
 import React, { useState, useEffect, useMemo } from "react";
 import {
   HeaderData,
+  NarsumSubType,
   NomorMemo,
   Pegawai,
   PengadaanItemRow,
   PengadaanTaxConfig,
+  SkTimMemberRow,
 } from "@/lib/types";
 import {
   LIST_NOMOR_KOMPONEN,
@@ -22,15 +24,24 @@ import {
 import { CurrencyInput } from "./CurrencyInput";
 import {
   calculatePengadaanTotals,
+  calculateSkTimTotals,
+  computeSkTimMemberRow,
   formatNominalExcel,
   formatPegawaiBankRekening,
   getDefaultPengadaanItems,
+  getDefaultSkTimMembers,
+  getNarsumMode,
   getPengadaanExampleItems,
   getPengadaanItemSubTotal,
   getDefaultPengadaanTax,
   getPengadaanScenarioPresets,
+  getSkTimExampleMembers,
   getSpjTypeMeta,
+  isSkTimHeader,
   PengadaanScenarioPreset,
+  SK_TIM_DEFAULT_MAK,
+  SK_TIM_DEFAULT_PERIHAL,
+  SK_TIM_DEFAULT_URAIAN,
 } from "@/lib/pengadaanHelper";
 import {
   getDefaultMemoNumber,
@@ -41,6 +52,7 @@ import {
 import { getMemoAssignStatus } from "@/lib/memoHelper";
 import { terbilang } from "@/lib/terbilang";
 import {
+  ClipboardPaste,
   FileText,
   Landmark,
   Users2,
@@ -83,7 +95,7 @@ interface PengadaanSpjFormProps {
   saveFeedback: { type: "success" | "error" | "info"; text: string } | null;
   onSaveOrUpdate: () => void;
   onClearFeedback: () => void;
-  onNavigateTab: (tab: "kwitansi" | "memorandum" | "nominatif") => void;
+  onNavigateTab: (tab: "kwitansi" | "memorandum" | "nominatif" | "tanda-terima") => void;
 }
 
 export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
@@ -110,6 +122,9 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
 }) => {
   const spjType = header.spjType || "KONSUMSI";
   const isMeeting = spjType === "MEETING";
+  const isDiklatSpj = spjType === "DIKLAT";
+  const narsumMode = getNarsumMode(header);
+  const isSkTim = isSkTimHeader(header);
   const spjMeta = getSpjTypeMeta(spjType);
   const targetRekapSheetName =
     spjType === "KONSUMSI"
@@ -127,6 +142,11 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
   const [isMounted, setIsMounted] = useState(false);
   const [isManualKomponen, setIsManualKomponen] = useState(false);
   const [isCustomPerihalMemo, setIsCustomPerihalMemo] = useState(false);
+  const [uniformSatuan, setUniformSatuan] = useState<number>(500000);
+  const [uniformPphPercent, setUniformPphPercent] = useState<number>(15);
+  const [showBulkPaste, setShowBulkPaste] = useState(false);
+  const [bulkPasteText, setBulkPasteText] = useState("");
+  const [bulkPasteFeedback, setBulkPasteFeedback] = useState<string | null>(null);
 
   const normalizedKomp = useMemo(() => {
     const raw = normalizeKomponenCode(header.nomorKomp);
@@ -176,7 +196,22 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
     );
   }, [header.pengadaanTax, spjType, header.penanggungJawabNama, header.penanggungJawabNip, pegawaiList]);
 
-  const calc = useMemo(() => calculatePengadaanTotals(items, tax), [items, tax]);
+  const skTimMembers: SkTimMemberRow[] = useMemo(() => {
+    if (header.skTimMembers && header.skTimMembers.length > 0) {
+      return header.skTimMembers;
+    }
+    return getDefaultSkTimMembers();
+  }, [header.skTimMembers]);
+
+  const computedSkTimMembers = useMemo(
+    () => skTimMembers.map(computeSkTimMemberRow),
+    [skTimMembers]
+  );
+
+  const calc = useMemo(
+    () => (isSkTim ? calculateSkTimTotals(skTimMembers) : calculatePengadaanTotals(items, tax)),
+    [isSkTim, skTimMembers, items, tax]
+  );
 
   const availableItemDetails = useMemo(() => {
     return getItemDetailsForMak(
@@ -345,6 +380,203 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
     }));
   };
 
+  const handleSwitchNarsumMode = (mode: NarsumSubType) => {
+    if (mode === narsumMode) return;
+    setHeader((prev) => {
+      const prevPerihal = (prev.keteranganMemo || "").trim();
+      const nextPerihal =
+        mode === "SK_TIM"
+          ? !prevPerihal || prevPerihal === spjMeta.defaultPerihalMemo
+            ? SK_TIM_DEFAULT_PERIHAL
+            : prevPerihal
+          : !prevPerihal || prevPerihal === SK_TIM_DEFAULT_PERIHAL
+          ? spjMeta.defaultPerihalMemo
+          : prevPerihal;
+
+      const nextMak =
+        mode === "SK_TIM"
+          ? !prev.nomorMak || prev.nomorMak === spjMeta.defaultMak
+            ? SK_TIM_DEFAULT_MAK
+            : prev.nomorMak
+          : !prev.nomorMak || prev.nomorMak === SK_TIM_DEFAULT_MAK
+          ? spjMeta.defaultMak
+          : prev.nomorMak;
+
+      return {
+        ...prev,
+        narsumMode: mode,
+        keteranganMemo: nextPerihal,
+        nomorMak: nextMak,
+        skTimMembers:
+          prev.skTimMembers && prev.skTimMembers.length > 0
+            ? prev.skTimMembers
+            : getDefaultSkTimMembers(),
+      };
+    });
+  };
+
+  const handleUpdateSkTimMembers = (newMembers: SkTimMemberRow[]) => {
+    setHeader((prev) => ({
+      ...prev,
+      skTimMembers: newMembers,
+    }));
+  };
+
+  const handleSkTimNameChange = (index: number, nama: string) => {
+    const updated = [...skTimMembers];
+    const current = { ...updated[index], nama };
+    const matchedPegawai = pegawaiList.find(
+      (p) => p.nama.trim().toLowerCase() === nama.trim().toLowerCase()
+    );
+    if (matchedPegawai) {
+      if (!current.jabatan) {
+        current.jabatan = matchedPegawai.jabatan;
+      }
+      if (matchedPegawai.golongan?.startsWith("IV")) {
+        current.pphPercent = 15;
+        delete current.pphAmount;
+      } else if (
+        matchedPegawai.golongan?.startsWith("III") ||
+        matchedPegawai.golongan?.startsWith("II")
+      ) {
+        current.pphPercent = 5;
+        delete current.pphAmount;
+      }
+    }
+    updated[index] = current;
+    handleUpdateSkTimMembers(updated);
+  };
+
+  const handleSkTimFieldChange = (
+    index: number,
+    field: keyof SkTimMemberRow,
+    value: string | number | undefined
+  ) => {
+    const updated = [...skTimMembers];
+    const nextRow: SkTimMemberRow = { ...updated[index], [field]: value };
+    if (field === "satuan" || field === "pphPercent") {
+      delete nextRow.pphAmount;
+    }
+    updated[index] = nextRow;
+    handleUpdateSkTimMembers(updated);
+  };
+
+  const handleAddSkTimRow = () => {
+    const last = skTimMembers[skTimMembers.length - 1];
+    const nextNo = skTimMembers.length + 1;
+    const newRow: SkTimMemberRow = {
+      id: `sktim-${Date.now()}-${nextNo}`,
+      nama: "",
+      jabatan: "",
+      satuan: last?.satuan || uniformSatuan || 0,
+      pphPercent: last?.pphPercent !== undefined ? last.pphPercent : 15,
+    };
+    handleUpdateSkTimMembers([...skTimMembers, newRow]);
+  };
+
+  const handleDuplicateLastSkTimRow = () => {
+    if (skTimMembers.length === 0) {
+      handleAddSkTimRow();
+      return;
+    }
+    const last = skTimMembers[skTimMembers.length - 1];
+    const duplicated: SkTimMemberRow = {
+      ...last,
+      id: `sktim-${Date.now()}-${skTimMembers.length + 1}`,
+    };
+    handleUpdateSkTimMembers([...skTimMembers, duplicated]);
+  };
+
+  const handleRemoveSkTimRow = (index: number) => {
+    if (skTimMembers.length <= 1) return;
+    handleUpdateSkTimMembers(skTimMembers.filter((_, i) => i !== index));
+  };
+
+  const handleResetSkTimMembers = () => {
+    setBulkPasteFeedback(null);
+    handleUpdateSkTimMembers(getDefaultSkTimMembers());
+  };
+
+  const handleLoadSkTimExample = () => {
+    setBulkPasteFeedback(null);
+    const exMembers = getSkTimExampleMembers();
+    setHeader((prev) => ({
+      ...prev,
+      keteranganKegiatan:
+        prev.keteranganKegiatan ||
+        "Pembayaran Honorarium Gugus Tugas Optimalisasi Manajemen Risiko Pembangunan Nasional Lintas Sektor Atas Koperasi Desa/Kelurahan Merah Putih Bulan September 2026",
+      skTimMembers: exMembers,
+    }));
+  };
+
+  const handleApplyUniformSatuan = () => {
+    const cleanSatuan = Math.max(0, Number(uniformSatuan) || 0);
+    const updated = skTimMembers.map((m) => {
+      const next: SkTimMemberRow = { ...m, satuan: cleanSatuan };
+      delete next.pphAmount;
+      return next;
+    });
+    handleUpdateSkTimMembers(updated);
+  };
+
+  const handleApplyUniformPph = () => {
+    const cleanPph = Math.max(0, Number(uniformPphPercent) || 0);
+    const updated = skTimMembers.map((m) => {
+      const next: SkTimMemberRow = { ...m, pphPercent: cleanPph };
+      delete next.pphAmount;
+      return next;
+    });
+    handleUpdateSkTimMembers(updated);
+  };
+
+  const handleParseBulkSkTimPaste = (replaceExisting: boolean) => {
+    const lines = bulkPasteText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length === 0) {
+      setBulkPasteFeedback("Tempel minimal satu baris data terlebih dahulu.");
+      return;
+    }
+
+    const parsed: SkTimMemberRow[] = lines.map((line, i) => {
+      const parts = line
+        .split(/\t|\||;/)
+        .map((s) => s.trim())
+        .filter((s, idx, arr) => !(idx === 0 && /^\d+[.)]?$/.test(s) && arr.length > 1));
+
+      const nama = parts[0] || "";
+      const jabatan = parts[1] || "";
+      let satuan = uniformSatuan || 0;
+      let pphPercent = uniformPphPercent;
+
+      if (parts[2]) {
+        const num = Number(parts[2].replace(/[^\d]/g, ""));
+        if (!isNaN(num) && num > 0) satuan = num;
+      }
+      if (parts[3]) {
+        const pct = Number(parts[3].replace(/[^0-9.,]/g, "").replace(",", "."));
+        if (!isNaN(pct) && pct >= 0 && pct <= 100) pphPercent = pct;
+      }
+
+      return {
+        id: `sktim-paste-${Date.now()}-${i + 1}`,
+        nama,
+        jabatan,
+        satuan,
+        pphPercent,
+      };
+    });
+
+    const hasRealExisting = skTimMembers.some((m) => m.nama.trim() || m.jabatan.trim() || m.satuan > 0);
+    const nextList =
+      replaceExisting || !hasRealExisting ? parsed : [...skTimMembers, ...parsed];
+    handleUpdateSkTimMembers(nextList);
+    setBulkPasteText("");
+    setShowBulkPaste(false);
+    setBulkPasteFeedback(`${parsed.length} baris anggota SK Tim berhasil ditambahkan.`);
+  };
+
   const handleUpdateTax = (partial: Partial<PengadaanTaxConfig>) => {
     const nextTax: PengadaanTaxConfig = {
       ...tax,
@@ -414,7 +646,7 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
             </div>
             <div className="flex items-center gap-2.5 flex-wrap">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Identitas Kegiatan &amp; Memorandum ({spjMeta.label})
+                Identitas Kegiatan &amp; Memorandum ({isSkTim ? "SPJ SK Tim" : spjMeta.label})
               </h2>
               {header.idKegiatan && (
                 <>
@@ -451,6 +683,44 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
           </div>
         </div>
 
+        {/* Sub-mode Selector khusus SPJ Narsum: SPJ Narsum (Existing) vs SPJ SK Tim */}
+        {isDiklatSpj && (
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/90 dark:border-slate-700/80">
+            <div>
+              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 block">
+                Sub-Jenis SPJ Narasumber / Honorarium
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Pilih SPJ Narsum standar atau SPJ SK Tim (Nominatif Honorarium SK Tim Portrait &amp; Tanda Terima).
+              </span>
+            </div>
+            <div className="inline-flex rounded-xl bg-white dark:bg-slate-900 p-1 border border-slate-200 dark:border-slate-700 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => handleSwitchNarsumMode("NARSUM")}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  !isSkTim
+                    ? "bg-[#0071e3] text-white shadow-xs"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                SPJ Narsum
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchNarsumMode("SK_TIM")}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  isSkTim
+                    ? "bg-[#0071e3] text-white shadow-xs"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                SPJ SK Tim
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Sub-grid 1A: Uraian Kegiatan + Tanggal & Nomor Memo */}
         <div className="p-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -463,7 +733,12 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
                 </label>
                 <button
                   type="button"
-                  onClick={() => handleChangeHeader("keteranganKegiatan", spjMeta.defaultUraianKegiatan)}
+                  onClick={() =>
+                    handleChangeHeader(
+                      "keteranganKegiatan",
+                      isSkTim ? SK_TIM_DEFAULT_URAIAN : spjMeta.defaultUraianKegiatan
+                    )
+                  }
                   className="text-[11px] font-medium text-[#0071e3] hover:underline cursor-pointer"
                   title="Isi dengan contoh kalimat baku"
                 >
@@ -474,7 +749,7 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
                 rows={4}
                 value={header.keteranganKegiatan}
                 onChange={(e) => handleChangeHeader("keteranganKegiatan", e.target.value)}
-                placeholder={spjMeta.defaultUraianKegiatan}
+                placeholder={isSkTim ? SK_TIM_DEFAULT_URAIAN : spjMeta.defaultUraianKegiatan}
                 className="input-clean w-full p-3 text-xs leading-relaxed resize-none"
               />
             </div>
@@ -823,6 +1098,393 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
       {/* =====================================================================
           SECTION 2: TABEL RINCIAN ITEM NOMINATIF & KALKULATOR PAJAK (PPN & PPh)
          ===================================================================== */}
+      {isSkTim ? (
+        <section className="form-card p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 flex items-center justify-center font-semibold text-xs">
+                2
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Daftar Penerima Honorarium SK Tim ({skTimMembers.length} Orang)
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Ketik nama dan jabatan langsung pada tabel tanpa harus mendaftar ke Tambah Pegawai.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleResetSkTimMembers}
+                className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-600 dark:text-slate-300 text-xs font-medium border border-slate-200/90 dark:border-slate-800 shadow-2xs cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Kosongkan</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleLoadSkTimExample}
+                className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-blue-600 dark:text-blue-400 text-xs font-semibold border border-blue-200 dark:border-blue-900/60 shadow-2xs cursor-pointer"
+                title="Muat contoh 24 anggota Honorarium SK Tim"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Contoh Data</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowBulkPaste((v) => !v)}
+                className={`btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border shadow-2xs cursor-pointer transition-colors ${
+                  showBulkPaste
+                    ? "bg-blue-50 dark:bg-blue-950/60 text-[#0071e3] dark:text-blue-300 border-blue-300 dark:border-blue-800"
+                    : "bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200/90 dark:border-slate-800"
+                }`}
+              >
+                <ClipboardPaste className="w-3.5 h-3.5" />
+                <span>Tempel Daftar</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDuplicateLastSkTimRow}
+                className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-200/90 dark:border-slate-800 shadow-2xs cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                <span>Duplikat Baris</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleAddSkTimRow}
+                className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0071e3] hover:bg-[#0077ed] text-white text-xs font-semibold shadow-2xs cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah Baris</span>
+              </button>
+
+              <div className="h-4 w-[1px] bg-slate-200/90 dark:bg-slate-700 mx-0.5 hidden sm:block" />
+
+              {!isSaved ? (
+                <button
+                  type="button"
+                  onClick={onSaveOrUpdate}
+                  disabled={isSaving}
+                  className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0071e3] hover:bg-[#0077ed] text-white text-xs font-semibold cursor-pointer shadow-2xs transition-all disabled:opacity-50"
+                >
+                  <CloudUpload className={`w-3.5 h-3.5 ${isSaving ? "animate-bounce" : ""}`} />
+                  <span>{isSaving ? "Menyimpan..." : "Simpan Data"}</span>
+                </button>
+              ) : hasChanges ? (
+                <button
+                  type="button"
+                  onClick={onSaveOrUpdate}
+                  disabled={isSaving}
+                  className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer shadow-md transition-all animate-pulse disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSaving ? "animate-spin" : ""}`} />
+                  <span>{isSaving ? "Memperbarui..." : "Update Data"}</span>
+                </button>
+              ) : !isCloudSynced ? (
+                <button
+                  type="button"
+                  onClick={onSaveOrUpdate}
+                  disabled={isSaving}
+                  className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-xs font-semibold cursor-pointer shadow-2xs transition-all"
+                >
+                  <CloudUpload className={`w-3.5 h-3.5 ${isSaving ? "animate-bounce" : ""}`} />
+                  <span>{isSaving ? "Menyinkronkan..." : "Kirim ke Cloud"}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onSaveOrUpdate}
+                  disabled={isSaving}
+                  className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-300/80 dark:border-emerald-700 text-xs font-semibold cursor-pointer shadow-2xs transition-all"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>Tersinkron Cloud</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Bulk Uniform Controls: Seragamkan Satuan & PPh 21 */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/90 dark:border-slate-800">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                Seragamkan Satuan (Rp):
+              </span>
+              <div className="w-36">
+                <CurrencyInput
+                  value={uniformSatuan}
+                  onChange={setUniformSatuan}
+                  placeholder="500.000"
+                  className="input-clean w-full h-8.5 px-2.5 text-xs font-mono font-semibold text-right"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleApplyUniformSatuan}
+                className="btn-tactile px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-blue-950/50 text-[#0071e3] dark:text-blue-400 border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer shadow-2xs"
+              >
+                Terapkan ke Semua
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                Seragamkan PPh 21:
+              </span>
+              <select
+                value={uniformPphPercent}
+                onChange={(e) => setUniformPphPercent(Number(e.target.value) || 0)}
+                className="input-clean h-8.5 px-2.5 text-xs font-semibold cursor-pointer"
+              >
+                <option value={15}>15% (Gol. IV)</option>
+                <option value={5}>5% (Gol. III / II)</option>
+                <option value={0}>0% (Bebas Pajak)</option>
+              </select>
+              <button
+                type="button"
+                onClick={handleApplyUniformPph}
+                className="btn-tactile px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-blue-950/50 text-[#0071e3] dark:text-blue-400 border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer shadow-2xs"
+              >
+                Terapkan ke Semua
+              </button>
+            </div>
+          </div>
+
+          {/* Toggleable Bulk Paste Importer (copy-paste langsung dari Excel / Word / SK) */}
+          {showBulkPaste && (
+            <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/70 space-y-3 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  Tempel Daftar Penerima dari Excel / Tabel SK (1 baris = 1 orang)
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Format: Nama [Tab / ;] Jabatan [Tab] Nominal [Tab] PPh%
+                </span>
+              </div>
+              <textarea
+                rows={4}
+                value={bulkPasteText}
+                onChange={(e) => setBulkPasteText(e.target.value)}
+                placeholder={"Dr. Ir. Kasan, M.M\tSekretaris Kementerian Koordinator\t750000\t15\nTatang Yuliono\tDeputi Bidang Koordinasi\t700000\t15"}
+                className="input-clean w-full p-3 text-xs font-mono leading-relaxed"
+              />
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowBulkPaste(false)}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleParseBulkSkTimPaste(false)}
+                  className="btn-tactile px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold border border-slate-200 dark:border-slate-700 cursor-pointer"
+                >
+                  Tambahkan ke Daftar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleParseBulkSkTimPaste(true)}
+                  className="btn-tactile px-3.5 py-1.5 rounded-lg bg-[#0071e3] hover:bg-[#0077ed] text-white text-xs font-semibold cursor-pointer"
+                >
+                  Ganti Seluruh Daftar
+                </button>
+              </div>
+            </div>
+          )}
+
+          {bulkPasteFeedback && (
+            <div className="px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs flex items-center justify-between">
+              <span>{bulkPasteFeedback}</span>
+              <button
+                type="button"
+                onClick={() => setBulkPasteFeedback(null)}
+                className="text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          )}
+
+          <datalist id="sktim-pegawai-datalist">
+            {pegawaiList.map((p, idx) => (
+              <option key={`${p.nama}-${idx}`} value={p.nama}>
+                {p.jabatan}
+              </option>
+            ))}
+          </datalist>
+
+          {/* Tabel Input Anggota SK Tim */}
+          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+            <table className="w-full text-xs border-collapse">
+              <thead>
+                <tr className="bg-slate-100/80 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold">
+                  <th className="p-2.5 text-center w-10 border-r border-slate-200 dark:border-slate-800">No</th>
+                  <th className="p-2.5 text-left min-w-[200px] border-r border-slate-200 dark:border-slate-800">
+                    Nama Penerima (Ketik Bebas)
+                  </th>
+                  <th className="p-2.5 text-left min-w-[210px] border-r border-slate-200 dark:border-slate-800">
+                    Jabatan
+                  </th>
+                  <th className="p-2.5 text-right w-36 border-r border-slate-200 dark:border-slate-800">
+                    Satuan / Jumlah (Rp)
+                  </th>
+                  <th className="p-2.5 text-center w-24 border-r border-slate-200 dark:border-slate-800">
+                    PPh 21 (%)
+                  </th>
+                  <th className="p-2.5 text-right w-32 border-r border-slate-200 dark:border-slate-800">
+                    PPh 21 (Rp)
+                  </th>
+                  <th className="p-2.5 text-right w-36 border-r border-slate-200 dark:border-slate-800">
+                    Diterima (Rp)
+                  </th>
+                  <th className="p-2.5 text-center w-12">Hapus</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800 bg-white dark:bg-slate-900">
+                {computedSkTimMembers.map((row, idx) => {
+                  const presetRates = Array.from(new Set([15, 5, 0, row.pphRate])).sort(
+                    (a, b) => b - a
+                  );
+                  return (
+                    <tr key={row.id || idx} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
+                      <td className="p-2 text-center font-mono text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800">
+                        {idx + 1}
+                      </td>
+                      <td className="p-2 border-r border-slate-200 dark:border-slate-800">
+                        <input
+                          type="text"
+                          list="sktim-pegawai-datalist"
+                          value={row.nama}
+                          onChange={(e) => handleSkTimNameChange(idx, e.target.value)}
+                          placeholder="Ketik nama lengkap penerima..."
+                          className="input-clean w-full h-9 px-2.5 text-xs font-medium"
+                        />
+                      </td>
+                      <td className="p-2 border-r border-slate-200 dark:border-slate-800">
+                        <input
+                          type="text"
+                          value={row.jabatan}
+                          onChange={(e) => handleSkTimFieldChange(idx, "jabatan", e.target.value)}
+                          placeholder="Jabatan / peran dalam SK Tim"
+                          className="input-clean w-full h-9 px-2.5 text-xs"
+                        />
+                      </td>
+                      <td className="p-2 border-r border-slate-200 dark:border-slate-800">
+                        <CurrencyInput
+                          value={row.satuan}
+                          onChange={(val) => handleSkTimFieldChange(idx, "satuan", val)}
+                          placeholder="0"
+                          className="input-clean w-full h-9 px-2.5 text-xs font-mono font-semibold text-right"
+                        />
+                      </td>
+                      <td className="p-2 border-r border-slate-200 dark:border-slate-800">
+                        <select
+                          value={row.pphRate}
+                          onChange={(e) =>
+                            handleSkTimFieldChange(idx, "pphPercent", Number(e.target.value) || 0)
+                          }
+                          className="input-clean w-full h-9 px-2 text-xs font-semibold text-center cursor-pointer"
+                        >
+                          {presetRates.map((rate) => (
+                            <option key={rate} value={rate}>
+                              {rate}%
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="p-2 border-r border-slate-200 dark:border-slate-800">
+                        <CurrencyInput
+                          value={row.nilaiPph}
+                          onChange={(val) => handleSkTimFieldChange(idx, "pphAmount", val)}
+                          placeholder="0"
+                          className="input-clean w-full h-9 px-2.5 text-xs font-mono text-rose-700 dark:text-rose-300 font-semibold text-right"
+                          title="Dihitung otomatis dari Satuan × PPh %, dapat disesuaikan manual"
+                        />
+                      </td>
+                      <td className="p-2.5 text-right font-mono font-bold text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/70 whitespace-nowrap">
+                        Rp {formatNominalExcel(row.jumlahDiterima)}
+                      </td>
+                      <td className="p-2 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveSkTimRow(idx)}
+                          disabled={skTimMembers.length <= 1}
+                          className="p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 disabled:opacity-30 transition-colors cursor-pointer"
+                          title="Hapus baris"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 mx-auto" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="bg-slate-100/90 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 font-bold text-slate-800 dark:text-slate-200">
+                  <td colSpan={3} className="p-2.5 text-right border-r border-slate-200 dark:border-slate-800">
+                    Total Honorarium SK Tim ({skTimMembers.length} Orang):
+                  </td>
+                  <td className="p-2.5 text-right font-mono text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
+                    Rp {formatNominalExcel(calc.subTotalBruto)}
+                  </td>
+                  <td className="p-2.5 border-r border-slate-200 dark:border-slate-800" />
+                  <td className="p-2.5 text-right font-mono text-rose-700 dark:text-rose-300 border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
+                    Rp {formatNominalExcel(calc.nilaiPph)}
+                  </td>
+                  <td className="p-2.5 text-right font-mono text-[#0071e3] dark:text-blue-400 border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
+                    Rp {formatNominalExcel(calc.jumlahBersih)}
+                  </td>
+                  <td className="p-2.5" />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          {/* Ringkasan Kalkulasi Honorarium SK Tim */}
+          <div className="p-4 sm:p-5 bg-slate-50/80 dark:bg-slate-800/60 rounded-xl border border-slate-200/90 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="space-y-1">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                Ringkasan Pembayaran Honorarium SK Tim
+              </span>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 italic">
+                Terbilang Netto: {terbilang(calc.jumlahBersihRounded)}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-5 text-xs">
+              <div>
+                <span className="text-slate-500 dark:text-slate-400 block text-[11px]">
+                  Jumlah Bruto (Kuitansi)
+                </span>
+                <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                  Rp {formatNominalExcel(calc.subTotalBruto)}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 dark:text-slate-400 block text-[11px]">
+                  Total Potongan PPh 21
+                </span>
+                <span className="font-mono font-bold text-rose-700 dark:text-rose-300">
+                  - Rp {formatNominalExcel(calc.nilaiPph)}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 dark:text-slate-400 block text-[11px]">
+                  Jumlah Yang Diterima (Bersih)
+                </span>
+                <span className="font-mono font-extrabold text-sm text-[#0071e3] dark:text-blue-400">
+                  Rp {formatNominalExcel(calc.jumlahBersih)}
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : (
       <section className="form-card p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800 pb-4">
           <div className="flex items-center gap-3">
@@ -1219,6 +1881,7 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
           </div>
         </div>
       </section>
+      )}
 
       {/* =====================================================================
           SECTION 3: PEJABAT PENANDATANGAN & YANG MENERIMA (DROPDOWN + CUSTOM)
@@ -1571,8 +2234,18 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
             className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-200 text-xs font-semibold border border-slate-200 dark:border-slate-800 cursor-pointer"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-            <span>3. Daftar Nominatif</span>
+            <span>{isSkTim ? "3. Nominatif SK Tim" : "3. Daftar Nominatif"}</span>
           </button>
+          {isSkTim && (
+            <button
+              type="button"
+              onClick={() => onNavigateTab("tanda-terima")}
+              className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-200 text-xs font-semibold border border-slate-200 dark:border-slate-800 cursor-pointer"
+            >
+              <Check className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+              <span>4. Tanda Terima</span>
+            </button>
+          )}
         </div>
       </div>
     </div>
