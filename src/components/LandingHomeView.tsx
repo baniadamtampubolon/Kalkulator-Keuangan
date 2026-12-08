@@ -142,14 +142,16 @@ export const LandingHomeView: React.FC<LandingHomeViewProps> = ({
   const hasActiveWork = Boolean(currentLoadedId || (currentTitle && currentTitle.trim() !== ""));
 
   return (
-    <div className="relative min-h-[calc(100vh-9rem)] flex flex-col justify-center py-8 sm:py-12 px-2 overflow-hidden">
+    <div className="relative min-h-[calc(100vh-9rem)] flex flex-col justify-center py-8 sm:py-12 px-1 sm:px-2">
       {/* Subtle Ambient Light Accent */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 mx-auto h-72 max-w-3xl rounded-full bg-gradient-to-b from-blue-100/45 via-slate-100/20 to-transparent blur-3xl dark:from-blue-950/25 dark:via-slate-900/10"
-      />
+        className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+      >
+        <div className="mx-auto h-72 max-w-3xl rounded-full bg-gradient-to-b from-blue-100/45 via-slate-100/20 to-transparent blur-3xl dark:from-blue-950/25 dark:via-slate-900/10" />
+      </div>
 
-      <div className="max-w-7xl w-full mx-auto space-y-10 sm:space-y-12">
+      <div className="@container max-w-7xl w-full mx-auto space-y-10 sm:space-y-12">
         {/* =====================================================================
             1. HERO GREETING WITH OFFICIAL LOGO (Clean, Minimal Text)
            ===================================================================== */}
@@ -178,7 +180,7 @@ export const LandingHomeView: React.FC<LandingHomeViewProps> = ({
         {/* =====================================================================
             2. SIX SQUARE BLOCKS (Hover Multi-Color Interactive Cards)
            ===================================================================== */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 sm:gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 @[1080px]:grid-cols-6 gap-4">
           {SPJ_SQUARE_BLOCKS.map((block) => {
             const Icon = block.icon;
             const isSelected = currentSpjType === block.type;
@@ -188,7 +190,7 @@ export const LandingHomeView: React.FC<LandingHomeViewProps> = ({
                 key={block.type}
                 type="button"
                 onClick={() => onSelectSpjToWork(block.type, true)}
-                className={`group relative overflow-hidden sm:aspect-square min-h-[205px] rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-6 flex flex-col justify-between text-left border transition-all duration-200 hover:-translate-y-1.5 cursor-pointer ${
+                className={`group relative overflow-hidden w-full min-w-0 sm:aspect-square min-h-[168px] sm:min-h-0 rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-5 flex flex-col justify-between text-left border transition-all duration-200 hover:-translate-y-1.5 cursor-pointer ${
                   isSelected
                     ? `${block.activeRing} shadow-md`
                     : `border-slate-200/85 dark:border-slate-800 shadow-xs ${block.hoverCard}`
@@ -203,7 +205,7 @@ export const LandingHomeView: React.FC<LandingHomeViewProps> = ({
                 {/* Top Row: Icon & Number */}
                 <div className="relative flex items-start justify-between w-full">
                   <div
-                    className={`w-12 h-12 rounded-2xl border flex items-center justify-center transition-all duration-200 group-hover:scale-105 ${block.iconBg}`}
+                    className={`w-11 h-11 rounded-2xl border flex items-center justify-center transition-all duration-200 group-hover:scale-105 ${block.iconBg}`}
                   >
                     <Icon className="w-5 h-5" />
                   </div>
@@ -216,10 +218,10 @@ export const LandingHomeView: React.FC<LandingHomeViewProps> = ({
                 </div>
 
                 {/* Bottom Row: Title & Subtitle */}
-                <div className="relative space-y-1.5 pt-4">
+                <div className="relative space-y-1.5 pt-3">
                   <div className="flex items-end justify-between gap-2">
                     <h2
-                      className={`text-base font-bold text-slate-900 dark:text-slate-100 leading-snug transition-colors ${block.hoverAccent}`}
+                      className={`text-[15px] font-bold text-slate-900 dark:text-slate-100 leading-snug transition-colors ${block.hoverAccent}`}
                     >
                       {block.title}
                     </h2>
@@ -227,7 +229,7 @@ export const LandingHomeView: React.FC<LandingHomeViewProps> = ({
                       className={`w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0 mb-0.5 ${block.hoverAccent}`}
                     />
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2">
+                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2">
                     {block.subtitle}
                   </p>
                 </div>
