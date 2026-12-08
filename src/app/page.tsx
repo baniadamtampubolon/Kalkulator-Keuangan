@@ -160,6 +160,7 @@ export default function Home() {
     uhBiasa40: false,
     uhHalfday: false,
     uhFullboard: false,
+    uhDiklat: false,
   });
 
   // Find default PPK (Arif Wibowo)
@@ -252,6 +253,8 @@ export default function Home() {
       biayaUhHalfday: 0,
       hariUhFullboard: 0,
       biayaUhFullboard: 0,
+      hariUhDiklat: 0,
+      biayaUhDiklat: 0,
       tiket: 0,
       dukunganTransportasi: 0,
       transportasiDarat: 0,
@@ -557,6 +560,13 @@ export default function Home() {
               updatedRow.biayaUhFullboard = hari * (sbm?.uhFullboard || 0);
             }
           }
+          if (!prevUh.uhDiklat && nextUh.uhDiklat) {
+            const hari = updatedRow.hariUhDiklat && updatedRow.hariUhDiklat > 0
+              ? updatedRow.hariUhDiklat
+              : Math.max(1, updatedRow.lamaHari || 1);
+            updatedRow.hariUhDiklat = hari;
+            updatedRow.biayaUhDiklat = updatedRow.biayaUhDiklat || 0;
+          }
 
           return calculateRowTotal(updatedRow, sbm, nextUh, activeCols, {
             sbmJakarta,
@@ -784,7 +794,16 @@ export default function Home() {
     setHeader(normalizedHeader);
     setRows(kegiatan.rows);
     if (kegiatan.activeCols) setActiveCols(kegiatan.activeCols);
-    if (kegiatan.activeUh) setActiveUh(kegiatan.activeUh);
+    if (kegiatan.activeUh) {
+      setActiveUh({
+        uhBiasa: Boolean(kegiatan.activeUh.uhBiasa),
+        uhBiasa60: Boolean(kegiatan.activeUh.uhBiasa60),
+        uhBiasa40: Boolean(kegiatan.activeUh.uhBiasa40),
+        uhHalfday: Boolean(kegiatan.activeUh.uhHalfday),
+        uhFullboard: Boolean(kegiatan.activeUh.uhFullboard),
+        uhDiklat: Boolean(kegiatan.activeUh.uhDiklat),
+      });
+    }
     setEditingOriginalId(kegiatan.idKegiatan);
     setEditingOriginalTitle(kegiatan.namaKegiatan || kegiatan.header?.keteranganKegiatan || null);
     setEditingOriginalMemo(kegiatan.header?.nomorMemo || null);
@@ -905,6 +924,8 @@ export default function Home() {
       biayaUhHalfday: activeUh.uhHalfday ? uhRateHalfday : 0,
       hariUhFullboard: activeUh.uhFullboard ? 1 : 0,
       biayaUhFullboard: activeUh.uhFullboard ? uhRateFullboard : 0,
+      hariUhDiklat: activeUh.uhDiklat ? 1 : 0,
+      biayaUhDiklat: 0,
       tiket: 0,
       dukunganTransportasi: 0,
       transportasiDarat: 0,
@@ -1103,6 +1124,8 @@ export default function Home() {
           biayaUhHalfday: 0,
           hariUhFullboard: 0,
           biayaUhFullboard: 0,
+          hariUhDiklat: 0,
+          biayaUhDiklat: 0,
           tiket: 0,
           dukunganTransportasi: 0,
           transportasiDarat: 0,
@@ -1771,6 +1794,7 @@ export default function Home() {
               setHeader={setHeader}
               rows={rows}
               setRows={setRows}
+              activeUh={activeUh}
               isBundleMode={Boolean(bundleDocsToPrint)}
             />
           )}
@@ -1812,6 +1836,7 @@ export default function Home() {
               rows={rows}
               setRows={setRows}
               activeCols={activeCols}
+              activeUh={activeUh}
               isBundleMode={Boolean(bundleDocsToPrint)}
             />
           )}
@@ -1823,6 +1848,7 @@ export default function Home() {
               setHeader={setHeader}
               rows={rows}
               setRows={setRows}
+              activeUh={activeUh}
               pegawaiList={pegawaiList}
               isBundleMode={Boolean(bundleDocsToPrint)}
             />

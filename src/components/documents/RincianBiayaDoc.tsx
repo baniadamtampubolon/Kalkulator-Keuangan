@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { HeaderData, ParticipantRow, ActiveCostKey, ActiveUhKey } from "@/lib/types";
 import { terbilang } from "@/lib/terbilang";
+import { isDiklatUhActive } from "@/lib/diklatHelper";
 import { Printer, Edit3, RotateCcw } from "lucide-react";
 import { PrintAutoFitSheet } from "./PrintAutoFitSheet";
 
@@ -43,6 +44,8 @@ export const RincianBiayaDoc: React.FC<RincianBiayaDocProps> = ({
       year: "numeric",
     });
   };
+
+  const isDiklatMode = isDiklatUhActive(activeUh, rows);
 
   // Filter rows to render
   const displayedRows = viewMode === "all" ? rows : [rows[viewMode as number]];
@@ -177,6 +180,7 @@ export const RincianBiayaDoc: React.FC<RincianBiayaDocProps> = ({
           const hariUh40 = activeRow.hariUhBiasa40 !== undefined ? activeRow.hariUhBiasa40 : activeRow.lamaHari;
           const hariHalfday = activeRow.hariUhHalfday !== undefined ? activeRow.hariUhHalfday : activeRow.lamaHari;
           const hariFullboard = activeRow.hariUhFullboard !== undefined ? activeRow.hariUhFullboard : activeRow.lamaHari;
+          const hariDiklat = activeRow.hariUhDiklat !== undefined ? activeRow.hariUhDiklat : activeRow.lamaHari;
 
           const uhRate =
             hariUh100 > 0
@@ -237,6 +241,22 @@ export const RincianBiayaDoc: React.FC<RincianBiayaDocProps> = ({
               title: "Uang Harian Fullboard",
               detail: `${hariFullboard}  hari`,
               amount: activeRow.biayaUhFullboard,
+            });
+          }
+
+          if (activeUh.uhDiklat && (activeRow.biayaUhDiklat || 0) > 0) {
+            const biayaDiklat = activeRow.biayaUhDiklat || 0;
+            const isExactDaily = hariDiklat > 0 && biayaDiklat % hariDiklat === 0;
+            lineItems.push({
+              no: itemNum++,
+              title: "Uang Harian Diklat",
+              detail:
+                hariDiklat > 0
+                  ? isExactDaily
+                    ? `${hariDiklat}  hari @ Rp  ${Math.round(biayaDiklat / hariDiklat).toLocaleString("id-ID")}`
+                    : `${hariDiklat}  hari`
+                  : "",
+              amount: biayaDiklat,
             });
           }
 
@@ -400,7 +420,9 @@ export const RincianBiayaDoc: React.FC<RincianBiayaDocProps> = ({
                   Gedung Graha Mandiri Jln. Imam Bonjol no. 61 Jakarta Pusat
                 </p>
                 <h1 className="font-bold text-xs md:text-sm tracking-wide uppercase text-black pt-1">
-                  RINCIAN BIAYA PERJALANAN DINAS
+                  {isDiklatMode
+                    ? "RINCIAN BIAYA PENDIDIKAN DAN PELATIHAN"
+                    : "RINCIAN BIAYA PERJALANAN DINAS"}
                 </h1>
               </div>
 

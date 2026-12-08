@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { HeaderData, ParticipantRow, Pegawai } from "@/lib/types";
+import { HeaderData, ParticipantRow, Pegawai, ActiveUhKey } from "@/lib/types";
 import { Printer, Edit3, RotateCcw } from "lucide-react";
 import { getPangkatByGolongan } from "@/data/pangkatGolongan";
+import { formatPerdinOrDiklatText, isDiklatUhActive } from "@/lib/diklatHelper";
 import { PrintAutoFitSheet } from "./PrintAutoFitSheet";
 
 interface SppdDepanDocProps {
@@ -12,6 +13,7 @@ interface SppdDepanDocProps {
   rows: ParticipantRow[];
   setRows?: React.Dispatch<React.SetStateAction<ParticipantRow[]>>;
   pegawaiList?: Pegawai[];
+  activeUh?: Record<ActiveUhKey, boolean>;
   isBundleMode?: boolean;
 }
 
@@ -19,6 +21,7 @@ export const SppdDepanDoc: React.FC<SppdDepanDocProps> = ({
   header,
   rows,
   pegawaiList = [],
+  activeUh,
   isBundleMode = false,
 }) => {
   const [viewMode, setViewMode] = useState<"all" | number>("all");
@@ -85,6 +88,8 @@ export const SppdDepanDoc: React.FC<SppdDepanDocProps> = ({
     }
     return komp || mak || "-";
   };
+
+  const isDiklatMode = isDiklatUhActive(activeUh, rows);
 
   const displayedRows = viewMode === "all" ? rows : [rows[viewMode as number]];
 
@@ -345,7 +350,7 @@ export const SppdDepanDoc: React.FC<SppdDepanDocProps> = ({
                   <div className="w-8 shrink-0 text-left font-normal">2</div>
                   <div className="w-56 shrink-0 text-left pr-2">
                     <div>Nama / NIP Pegawai yang melaksanakan</div>
-                    <div>perjalanan dinas</div>
+                    <div>{isDiklatMode ? "pendidikan dan pelatihan" : "perjalanan dinas"}</div>
                   </div>
                   <div className="flex-1 flex flex-col items-start">
                     <div className="flex w-full">
@@ -426,7 +431,7 @@ export const SppdDepanDoc: React.FC<SppdDepanDocProps> = ({
                 <div className="flex border-b border-black py-2">
                   <div className="w-8 shrink-0 text-left font-normal">4</div>
                   <div className="w-56 shrink-0 text-left pr-2">
-                    Maksud Perjalanan Dinas
+                    {isDiklatMode ? "Maksud Pendidikan dan Pelatihan" : "Maksud Perjalanan Dinas"}
                   </div>
                   <div className="flex-1 flex items-start">
                     <span className="w-4 shrink-0">:</span>
@@ -435,7 +440,7 @@ export const SppdDepanDoc: React.FC<SppdDepanDocProps> = ({
                       contentEditable={isEditMode}
                       suppressContentEditableWarning
                     >
-                      {header.keteranganKegiatan || "-"}
+                      {formatPerdinOrDiklatText(header.keteranganKegiatan || "-", isDiklatMode)}
                     </span>
                   </div>
                 </div>
@@ -509,7 +514,7 @@ export const SppdDepanDoc: React.FC<SppdDepanDocProps> = ({
                   <div className="w-56 shrink-0 text-left pr-2 space-y-1">
                     <div className="flex">
                       <span className="w-5">a</span>
-                      <span>Lamanya perjalanan dinas</span>
+                      <span>{isDiklatMode ? "Lamanya pendidikan dan pelatihan" : "Lamanya perjalanan dinas"}</span>
                     </div>
                     <div className="flex">
                       <span className="w-5">b</span>

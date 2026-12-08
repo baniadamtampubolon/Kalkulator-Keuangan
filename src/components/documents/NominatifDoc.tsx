@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { HeaderData, ParticipantRow, ActiveCostKey, ActiveUhKey } from "@/lib/types";
 import { terbilang } from "@/lib/terbilang";
+import { formatPerdinOrDiklatText, isDiklatUhActive } from "@/lib/diklatHelper";
 import { Printer, Edit3, RotateCcw } from "lucide-react";
 import { PrintAutoFitSheet } from "./PrintAutoFitSheet";
 
@@ -59,6 +60,7 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
   const totalUhBiasa40 = rows.reduce((acc, r) => acc + (r.biayaUhBiasa40 || 0), 0);
   const totalUhHalfday = rows.reduce((acc, r) => acc + (r.biayaUhHalfday || 0), 0);
   const totalUhFullboard = rows.reduce((acc, r) => acc + (r.biayaUhFullboard || 0), 0);
+  const totalUhDiklat = rows.reduce((acc, r) => acc + (r.biayaUhDiklat || 0), 0);
 
   const totalTiket = rows.reduce((acc, r) => acc + (r.tiket || 0), 0);
   const totalDukunganTransport = rows.reduce((acc, r) => acc + (r.dukunganTransportasi || 0), 0);
@@ -80,9 +82,11 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
   const showUhBiasa40 = Boolean(activeUh?.uhBiasa40 || totalUhBiasa40 > 0);
   const showUhHalfday = Boolean(activeUh?.uhHalfday || totalUhHalfday > 0);
   const showUhFullboard = Boolean(activeUh?.uhFullboard || totalUhFullboard > 0);
+  const showUhDiklat = Boolean(activeUh?.uhDiklat || totalUhDiklat > 0);
+  const isDiklatMode = isDiklatUhActive(activeUh, rows);
 
   const hasMultipleUh =
-    [showUhBiasa, showUhBiasa60, showUhBiasa40, showUhHalfday, showUhFullboard].filter(Boolean).length > 1;
+    [showUhBiasa, showUhBiasa60, showUhBiasa40, showUhHalfday, showUhFullboard, showUhDiklat].filter(Boolean).length > 1;
   const uhBiasaLabel = hasMultipleUh ? "UH Biasa (100%)" : "Uang Harian";
 
   const showTransDarat = Boolean(activeCols?.transportasiDarat || totalTransDarat > 0);
@@ -110,6 +114,7 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
   if (showUhBiasa40) rincianColCount++;
   if (showUhHalfday) rincianColCount++;
   if (showUhFullboard) rincianColCount++;
+  if (showUhDiklat) rincianColCount++;
   if (showHotel) rincianColCount++;
   if (showFullday) rincianColCount++;
   if (showFullboard) rincianColCount++;
@@ -123,10 +128,16 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
   const isDense = totalColumns > 12;
   const isVeryDense = totalColumns > 14;
 
-  const subtitleText = header.keteranganKegiatan
-    ? header.keteranganKegiatan.toLowerCase().includes("tanggal")
-      ? header.keteranganKegiatan
-      : `${header.keteranganKegiatan} PADA TANGGAL ${formatDateIndo(rows[0]?.tanggalMulai || header.tanggalSpd)} DI ${lokasiTujuanFull}`
+  const ketKegiatanNominatif = formatPerdinOrDiklatText(
+    header.keteranganKegiatan || "",
+    isDiklatMode
+  ).trim();
+  const subtitleText = ketKegiatanNominatif
+    ? ketKegiatanNominatif.toLowerCase().includes("tanggal")
+      ? ketKegiatanNominatif
+      : `${ketKegiatanNominatif} PADA TANGGAL ${formatDateIndo(rows[0]?.tanggalMulai || header.tanggalSpd)} DI ${lokasiTujuanFull}`
+    : isDiklatMode
+    ? `DAFTAR NOMINATIF PENDIDIKAN DAN PELATIHAN DI ${lokasiTujuanFull}`
     : `DAFTAR NOMINATIF PERJALANAN DINAS DI ${lokasiTujuanFull}`;
 
   const handleResetCanvas = () => {
@@ -345,6 +356,7 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
                 {showUhBiasa40 && <th className="border border-black p-0.5">UH 40%</th>}
                 {showUhHalfday && <th className="border border-black p-0.5">UH Halfday</th>}
                 {showUhFullboard && <th className="border border-black p-0.5">UH Fullboard</th>}
+                {showUhDiklat && <th className="border border-black p-0.5">UH Diklat</th>}
                 {showHotel && <th className="border border-black p-0.5">Hotel</th>}
                 {showFullday && <th className="border border-black p-0.5">Paket Fullday</th>}
                 {showFullboard && <th className="border border-black p-0.5">Paket Fullboard</th>}
@@ -446,6 +458,11 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
                         {(row.biayaUhFullboard || 0).toLocaleString("id-ID")}
                       </td>
                     )}
+                    {showUhDiklat && (
+                      <td className="border border-black p-0.5 text-right whitespace-nowrap tabular-nums">
+                        {(row.biayaUhDiklat || 0).toLocaleString("id-ID")}
+                      </td>
+                    )}
                     {showHotel && (
                       <td className="border border-black p-0.5 text-right whitespace-nowrap tabular-nums">
                         {hotelRow.toLocaleString("id-ID")}
@@ -543,6 +560,11 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
                 {showUhFullboard && (
                   <td className="border border-black p-0.5 text-right whitespace-nowrap tabular-nums">
                     {totalUhFullboard.toLocaleString("id-ID")}
+                  </td>
+                )}
+                {showUhDiklat && (
+                  <td className="border border-black p-0.5 text-right whitespace-nowrap tabular-nums">
+                    {totalUhDiklat.toLocaleString("id-ID")}
                   </td>
                 )}
                 {showHotel && (

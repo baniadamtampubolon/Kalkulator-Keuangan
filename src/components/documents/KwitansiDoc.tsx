@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { HeaderData, ParticipantRow, ActiveCostKey, ActiveUhKey } from "@/lib/types";
 import { terbilang, formatRupiah } from "@/lib/terbilang";
+import { formatPerdinOrDiklatText, isDiklatUhActive } from "@/lib/diklatHelper";
 import { Printer, Edit3, RotateCcw } from "lucide-react";
 import { PrintAutoFitSheet } from "./PrintAutoFitSheet";
 
@@ -19,6 +20,7 @@ interface KwitansiDocProps {
 export const KwitansiDoc: React.FC<KwitansiDocProps> = ({
   header,
   rows,
+  activeUh,
   isBundleMode = false,
 }) => {
   // Mode: "all" for bulk view/print, or a specific index
@@ -54,6 +56,12 @@ export const KwitansiDoc: React.FC<KwitansiDocProps> = ({
     return (header.kotaTujuanList || []).filter(Boolean).join(", ") || header.provinsiTujuan;
   })();
   const tahunAnggaran = header.tanggalSpd ? new Date(header.tanggalSpd).getFullYear() : new Date().getFullYear();
+
+  const isDiklatMode = isDiklatUhActive(activeUh, rows);
+  const ketKegiatanKwitansi = formatPerdinOrDiklatText(
+    header.keteranganKegiatan || "",
+    isDiklatMode
+  ).trim();
 
   // Filter rows to render
   const displayedRows = viewMode === "all" ? rows : [rows[viewMode as number]];
@@ -187,10 +195,12 @@ export const KwitansiDoc: React.FC<KwitansiDocProps> = ({
             ? (activeRow.tujuanKota || kotaTujuanText)
             : `${activeRow.tujuanKota || kotaTujuanText}, ${header.provinsiTujuan}`;
 
-          const uraianPembayaran = header.keteranganKegiatan
-            ? header.keteranganKegiatan.toLowerCase().includes("tanggal")
-              ? header.keteranganKegiatan
-              : `${header.keteranganKegiatan}, pada Tanggal ${formatDateIndo(activeRow.tanggalMulai)} di ${lokasiTujuanRow}`
+          const uraianPembayaran = ketKegiatanKwitansi
+            ? ketKegiatanKwitansi.toLowerCase().includes("tanggal")
+              ? ketKegiatanKwitansi
+              : `${ketKegiatanKwitansi}, pada Tanggal ${formatDateIndo(activeRow.tanggalMulai)} di ${lokasiTujuanRow}`
+            : isDiklatMode
+            ? `Pendidikan dan Pelatihan dalam rangka penugasan di ${lokasiTujuanRow}`
             : `Perjalanan Dinas dalam rangka penugasan di ${lokasiTujuanRow}`;
 
           return (

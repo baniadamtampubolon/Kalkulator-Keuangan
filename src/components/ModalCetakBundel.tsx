@@ -368,7 +368,7 @@ export const BundlePrintContainer: React.FC<BundlePrintContainerProps> = ({
           />
         );
       case "memorandum":
-        return <MemorandumDoc header={header} rows={rows} isBundleMode={true} />;
+        return <MemorandumDoc header={header} rows={rows} activeUh={activeUh} isBundleMode={true} />;
       case "nominatif":
         return (
           <NominatifDoc
@@ -390,9 +390,9 @@ export const BundlePrintContainer: React.FC<BundlePrintContainerProps> = ({
           />
         );
       case "riil":
-        return <BiayaRiilDoc header={header} rows={rows} activeCols={activeCols} isBundleMode={true} />;
+        return <BiayaRiilDoc header={header} rows={rows} activeCols={activeCols} activeUh={activeUh} isBundleMode={true} />;
       case "spd":
-        return <SppdDepanDoc header={header} rows={rows} pegawaiList={pegawaiList} isBundleMode={true} />;
+        return <SppdDepanDoc header={header} rows={rows} pegawaiList={pegawaiList} activeUh={activeUh} isBundleMode={true} />;
       default:
         return null;
     }

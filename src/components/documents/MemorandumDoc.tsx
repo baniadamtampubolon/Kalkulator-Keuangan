@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { HeaderData, ParticipantRow } from "@/lib/types";
+import { HeaderData, ParticipantRow, ActiveUhKey } from "@/lib/types";
 import { Printer, Edit3, RotateCcw } from "lucide-react";
 import { parseMakHierarchy } from "@/data/mak_akun";
 import { terbilang } from "@/lib/terbilang";
 import { getDefaultMemoNumber } from "@/lib/calc";
 import { calculatePengadaanTotals, getSpjTypeMeta } from "@/lib/pengadaanHelper";
+import { formatPerdinOrDiklatText, isDiklatUhActive } from "@/lib/diklatHelper";
 import {
   ANGGARAN_UPDATED_EVENT,
   findPaguForMemorandum,
@@ -18,12 +19,14 @@ interface MemorandumDocProps {
   setHeader?: React.Dispatch<React.SetStateAction<HeaderData>>;
   rows: ParticipantRow[];
   setRows?: React.Dispatch<React.SetStateAction<ParticipantRow[]>>;
+  activeUh?: Record<ActiveUhKey, boolean>;
   isBundleMode?: boolean;
 }
 
 export const MemorandumDoc: React.FC<MemorandumDocProps> = ({
   header,
   rows,
+  activeUh,
   isBundleMode = false,
 }) => {
   const [isEditMode, setIsEditMode] = useState(false);
@@ -157,20 +160,33 @@ export const MemorandumDoc: React.FC<MemorandumDocProps> = ({
       : "NIP 19811112201001 2 001";
   }
 
-  const perihalText =
+  const isDiklatMode = !isPengadaan && isDiklatUhActive(activeUh, rows);
+
+  const perihalText = formatPerdinOrDiklatText(
     header.keteranganMemo ||
-    spjMeta.defaultPerihalMemo ||
+      spjMeta.defaultPerihalMemo ||
+      header.keteranganKegiatan ||
+      (isDiklatMode
+        ? "Permohonan Dana Pendidikan dan Pelatihan"
+        : "Permohonan Dana Perjalanan Dinas"),
+    isDiklatMode
+  );
+  const judulKegiatan = formatPerdinOrDiklatText(
     header.keteranganKegiatan ||
-    "Permohonan Dana Perjalanan Dinas";
-  const judulKegiatan =
-    header.keteranganKegiatan ||
-    spjMeta.defaultUraianKegiatan ||
-    header.keteranganMemo ||
-    "Kegiatan Perjalanan Dinas";
+      spjMeta.defaultUraianKegiatan ||
+      header.keteranganMemo ||
+      (isDiklatMode
+        ? "Kegiatan Pendidikan dan Pelatihan"
+        : "Kegiatan Perjalanan Dinas"),
+    isDiklatMode
+  );
 
   // Format narasi alinea pembuka Memorandum agar tidak menduplikasi tanggal & lokasi jika sudah diketik user
   const formattedDateMulai = formatDateIndo(rows[0]?.tanggalMulai || header.tanggalSpd);
-  const rawKegiatan = (header.keteranganKegiatan || "").trim();
+  const rawKegiatan = formatPerdinOrDiklatText(
+    (header.keteranganKegiatan || "").trim(),
+    isDiklatMode
+  );
   const sudahAdaTanggal = rawKegiatan
     ? /tanggal|tgl\b|\b\d{1,2}\s+(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)\s+\d{4}/i.test(rawKegiatan)
     : false;
@@ -185,6 +201,8 @@ export const MemorandumDoc: React.FC<MemorandumDocProps> = ({
     ? sudahAdaTanggal
       ? rawKegiatan
       : `${rawKegiatan} pada Tanggal ${formattedDateMulai} di ${lokasiTujuanFull}`
+    : isDiklatMode
+    ? `kegiatan pendidikan dan pelatihan pada Tanggal ${formattedDateMulai} di ${lokasiTujuanFull}`
     : `kegiatan perjalanan dinas pada Tanggal ${formattedDateMulai} di ${lokasiTujuanFull}`;
 
   const prefixSehubungan = uraianKegiatanMemo.toLowerCase().startsWith("sehubungan dengan")

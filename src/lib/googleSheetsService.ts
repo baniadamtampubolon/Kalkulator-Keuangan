@@ -822,6 +822,8 @@ function pesertaRowToParticipant(rawP: Record<string, unknown>, idx: number): Pa
     biayaUhHalfday: Number(p["biaya_uh_halfday"] || 0),
     hariUhFullboard: Number(p["hari_uh_fullboard"] || 0),
     biayaUhFullboard: Number(p["biaya_uh_fullboard"] || p["UH Fullboard/Fullday/Halfday/Diklat"] || 0),
+    hariUhDiklat: Number(p["hari_uh_diklat"] || 0),
+    biayaUhDiklat: Number(p["biaya_uh_diklat"] || 0),
     tiket: Number(p["biaya_tiket"] || p["tiket"] || 0),
     dukunganTransportasi: 0,
     transportasiDarat: Number(p["biaya_trans_darat"] || p["Biaya Transport ()"] || 0),
@@ -898,7 +900,13 @@ function rekapRowToParticipant(rekap: Record<string, unknown>, idx: number): Par
     hariUhHalfday: 0,
     biayaUhHalfday: 0,
     hariUhFullboard: 0,
-    biayaUhFullboard: Number(rekap["UH Fullboard/Fullday/Halfday/Diklat"] || 0),
+    biayaUhFullboard: /\b(diklat|pendidikan\s+dan\s+pelatihan)\b/i.test(String(rekap["Nama Kegiatan"] || ""))
+      ? 0
+      : Number(rekap["UH Fullboard/Fullday/Halfday/Diklat"] || 0),
+    hariUhDiklat: 0,
+    biayaUhDiklat: /\b(diklat|pendidikan\s+dan\s+pelatihan)\b/i.test(String(rekap["Nama Kegiatan"] || ""))
+      ? Number(rekap["UH Fullboard/Fullday/Halfday/Diklat"] || 0)
+      : 0,
     tiket: Number(rekap["Harga Fare Tiket Pergi ()"] || 0) + Number(rekap["Harga FareTiket Pulang ()"] || 0),
     dukunganTransportasi: 0,
     transportasiDarat: Number(rekap["Biaya Transport ()"] || 0),
@@ -1211,6 +1219,8 @@ export async function fetchKegiatanFromSheet(
                 biayaUhHalfday: 0,
                 hariUhFullboard: 0,
                 biayaUhFullboard: 0,
+                hariUhDiklat: 0,
+                biayaUhDiklat: 0,
                 tiket: 0,
                 dukunganTransportasi: 0,
                 transportasiDarat: 0,
@@ -1374,6 +1384,7 @@ export async function fetchKegiatanFromSheet(
       const hasUh40 = reconstructedRows.some((r) => (r.hariUhBiasa40 || 0) > 0 || (r.biayaUhBiasa40 || 0) > 0);
       const hasUhHalfday = reconstructedRows.some((r) => (r.hariUhHalfday || 0) > 0 || (r.biayaUhHalfday || 0) > 0);
       const hasUhFullboard = reconstructedRows.some((r) => (r.hariUhFullboard || 0) > 0 || (r.biayaUhFullboard || 0) > 0);
+      const hasUhDiklat = reconstructedRows.some((r) => (r.hariUhDiklat || 0) > 0 || (r.biayaUhDiklat || 0) > 0);
 
       return {
         idKegiatan,
@@ -1402,11 +1413,12 @@ export async function fetchKegiatanFromSheet(
           belanjaBahan: false,
         },
         activeUh: {
-          uhBiasa: hasUhBiasa || (!hasUh60 && !hasUh40 && !hasUhHalfday && !hasUhFullboard),
+          uhBiasa: hasUhBiasa || (!hasUh60 && !hasUh40 && !hasUhHalfday && !hasUhFullboard && !hasUhDiklat),
           uhBiasa60: hasUh60,
           uhBiasa40: hasUh40,
           uhHalfday: hasUhHalfday,
           uhFullboard: hasUhFullboard,
+          uhDiklat: hasUhDiklat,
         },
       };
     });
@@ -1687,6 +1699,8 @@ export async function savePerdinToGoogleSheet(
       biayaUhHalfday: p.biayaUhHalfday || 0,
       hariUhFullboard: p.hariUhFullboard || 0,
       biayaUhFullboard: p.biayaUhFullboard || 0,
+      hariUhDiklat: p.hariUhDiklat || 0,
+      biayaUhDiklat: p.biayaUhDiklat || 0,
       biayaTiket: p.tiket || 0,
       biayaHotel: p.hotel || 0,
       biayaPenginapan30: p.penginapan30 || 0,

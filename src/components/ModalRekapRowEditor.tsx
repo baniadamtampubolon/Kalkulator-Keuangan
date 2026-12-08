@@ -589,7 +589,7 @@ const ModalRekapRowEditorDialog: React.FC<ModalRekapRowEditorProps> = ({
 
                 <div className="space-y-1">
                   <label className="text-[10.5px] font-medium text-slate-600 dark:text-slate-300">
-                    UH Fullboard / Fullday / Halfday (Rp)
+                    UH Fullboard / Fullday / Halfday / Diklat (Rp)
                   </label>
                   <CurrencyInput
                     value={Number(formData["UH Fullboard/Fullday/Halfday/Diklat"]) || 0}

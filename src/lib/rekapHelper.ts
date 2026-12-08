@@ -382,7 +382,7 @@ export function formatRowTo48Columns(
     (r.transportasiDarat || 0) + (r.transportasiLokal || 0) + (r.dukunganTransportasi || 0);
 
   const biayaMeeting = (r.fulldayMeeting || 0) + (r.fullboardMeeting || 0);
-  const uhMeeting = (r.biayaUhHalfday || 0) + (r.biayaUhFullboard || 0);
+  const uhMeeting = (r.biayaUhHalfday || 0) + (r.biayaUhFullboard || 0) + (r.biayaUhDiklat || 0);
 
   return {
     // Internal metadata for update tracking & primary keys

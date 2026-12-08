@@ -41,10 +41,11 @@ export const ChecklistFilter: React.FC<ChecklistFilterProps> = ({
 
   const uhList: { key: ActiveUhKey; label: string; sub: string }[] = [
     { key: "uhBiasa", label: "UH Biasa (100%)", sub: "Luar kota reguler" },
-    { key: "uhBiasa60", label: "UH 60%", sub: "Diklat / workshop" },
+    { key: "uhBiasa60", label: "UH 60%", sub: "Workshop / bimtek (60%)" },
     { key: "uhBiasa40", label: "UH 40%", sub: "Meeting luar kota / perdin" },
     { key: "uhHalfday", label: "UH Halfday", sub: "Paket rapat siang" },
     { key: "uhFullboard", label: "UH Fullboard", sub: "Paket menginap" },
+    { key: "uhDiklat", label: "UH Diklat", sub: "Input manual SBM Diklat" },
   ];
 
   const toggleCost = (key: ActiveCostKey) => {
@@ -78,6 +79,7 @@ export const ChecklistFilter: React.FC<ChecklistFilterProps> = ({
       uhBiasa40: false,
       uhHalfday: false,
       uhFullboard: false,
+      uhDiklat: false,
     });
   };
 
@@ -103,6 +105,7 @@ export const ChecklistFilter: React.FC<ChecklistFilterProps> = ({
       uhBiasa40: false,
       uhHalfday: false,
       uhFullboard: false,
+      uhDiklat: false,
     });
   };
 
@@ -128,6 +131,7 @@ export const ChecklistFilter: React.FC<ChecklistFilterProps> = ({
       uhBiasa40: false,
       uhHalfday: false,
       uhFullboard: true,
+      uhDiklat: false,
     });
   };
 

@@ -107,6 +107,8 @@ export interface ParticipantRow {
   biayaUhHalfday: number;
   hariUhFullboard: number;
   biayaUhFullboard: number;
+  hariUhDiklat?: number;
+  biayaUhDiklat?: number;
 
   // Biaya Transpor & Akomodasi
   tiket: number;
@@ -272,4 +274,4 @@ export type ActiveCostKey =
   | "representatif"
   | "belanjaBahan";
 
-export type ActiveUhKey = "uhBiasa" | "uhBiasa60" | "uhBiasa40" | "uhHalfday" | "uhFullboard";
+export type ActiveUhKey = "uhBiasa" | "uhBiasa60" | "uhBiasa40" | "uhHalfday" | "uhFullboard" | "uhDiklat";

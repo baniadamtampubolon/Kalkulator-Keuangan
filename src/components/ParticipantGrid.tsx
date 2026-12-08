@@ -233,6 +233,8 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
       biayaUhHalfday: isMultiProv ? (lastRow?.biayaUhHalfday ?? 0) : (activeUh.uhHalfday ? (lastRow?.hariUhHalfday ?? 1) * (currentSbm?.uhHalfday || 0) : 0),
       hariUhFullboard: activeUh.uhFullboard ? (lastRow?.hariUhFullboard ?? 1) : 0,
       biayaUhFullboard: isMultiProv ? (lastRow?.biayaUhFullboard ?? 0) : (activeUh.uhFullboard ? (lastRow?.hariUhFullboard ?? 1) * (currentSbm?.uhFullboard || 0) : 0),
+      hariUhDiklat: activeUh.uhDiklat ? (lastRow?.hariUhDiklat ?? 1) : 0,
+      biayaUhDiklat: activeUh.uhDiklat ? (lastRow?.biayaUhDiklat ?? 0) : 0,
       tiket: 0,
       dukunganTransportasi: 0,
       transportasiDarat: 0,
@@ -518,6 +520,14 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
               {activeUh.uhBiasa40 && <th className="p-2.5 w-48 min-w-[185px] text-right">UH 40% (Hari & Rp)</th>}
               {activeUh.uhHalfday && <th className="p-2.5 w-48 min-w-[185px] text-right">UH Halfday (Hari & Rp)</th>}
               {activeUh.uhFullboard && <th className="p-2.5 w-48 min-w-[185px] text-right">UH Fullboard (Hari & Rp)</th>}
+              {activeUh.uhDiklat && (
+                <th
+                  className="p-2.5 w-48 min-w-[185px] text-right"
+                  title="Uang Harian Diklat memiliki SBM tersendiri (isi hari & nominal manual)"
+                >
+                  UH Diklat (Hari & Rp)
+                </th>
+              )}
 
               {activeCols.tiket && <th className="p-2.5 w-28 min-w-[110px] text-center">Tiket PP</th>}
               {activeCols.dukunganTransportasi && <th className="p-2.5 w-32 min-w-[125px] text-right">Duk. Transport</th>}
@@ -925,6 +935,39 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
                           className="w-20 text-right font-mono font-medium text-xs bg-transparent focus:outline-none text-slate-900 dark:text-slate-100"
                           placeholder="0"
                           title="Nominal UH Fullboard (Editable: dapat disesuaikan)"
+                        />
+                      </div>
+                    </div>
+                  </td>
+                )}
+
+                {/* UH Diklat (Input Manual + Hari) */}
+                {activeUh.uhDiklat && (
+                  <td className="p-2 w-48 min-w-[185px] text-right">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <div className="flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded border border-slate-200/80 dark:border-slate-800 shadow-2xs" title="Jumlah hari UH Diklat yang dibayarkan">
+                        <input
+                          type="number"
+                          min={0}
+                          value={row.hariUhDiklat !== undefined ? row.hariUhDiklat : row.lamaHari}
+                          onChange={(e) => {
+                            const newHari = Math.max(0, parseInt(e.target.value) || 0);
+                            handleUpdateRow(row.id, {
+                              hariUhDiklat: newHari,
+                            });
+                          }}
+                          className="w-8 h-5 text-center font-mono font-bold text-xs bg-transparent focus:outline-none"
+                        />
+                        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">hr</span>
+                      </div>
+                      <div className={CURRENCY_BOX_CLASS}>
+                        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium mr-1 select-none">Rp</span>
+                        <CurrencyInput
+                          value={row.biayaUhDiklat || 0}
+                          onChange={(val) => handleUpdateRow(row.id, { biayaUhDiklat: val }, { isCustomNominal: true })}
+                          className="w-20 text-right font-mono font-medium text-xs bg-transparent focus:outline-none text-slate-900 dark:text-slate-100"
+                          placeholder="0"
+                          title="Nominal UH Diklat (Input manual sesuai SBM Diklat)"
                         />
                       </div>
                     </div>

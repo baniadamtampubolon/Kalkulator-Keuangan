@@ -1,4 +1,4 @@
-import { ParticipantRow, SbmRate, ActiveCostKey, ActiveUhKey, NomorMemo } from "./types";
+import type { ParticipantRow, SbmRate, ActiveCostKey, ActiveUhKey, NomorMemo } from "./types";
 
 export function calculateLamaHari(start: string, end: string): number {
   if (!start || !end) return 1;
@@ -128,6 +128,18 @@ export function calculateRowTotal(
     }
   } else {
     updated.biayaUhFullboard = 0;
+  }
+
+  // UH Diklat memiliki SBM tersendiri sehingga nominal diinput manual oleh user, namun hari tetap dicatat
+  if (activeUh.uhDiklat) {
+    let hari = updated.hariUhDiklat;
+    if (hari === undefined || (isDurationChanged && (row.hariUhDiklat === row.lamaHari || row.hariUhDiklat === 0))) {
+      hari = updated.lamaHari;
+      updated.hariUhDiklat = hari;
+    }
+    updated.biayaUhDiklat = Math.max(0, Number(updated.biayaUhDiklat) || 0);
+  } else {
+    updated.biayaUhDiklat = 0;
   }
 
   // 3. Hotel vs Penginapan 30% (Mendukung Multi-Hotel)
@@ -263,6 +275,7 @@ export function calculateRowTotal(
   total += activeUh.uhBiasa40 ? (updated.biayaUhBiasa40 || 0) : 0;
   total += activeUh.uhHalfday ? updated.biayaUhHalfday : 0;
   total += activeUh.uhFullboard ? updated.biayaUhFullboard : 0;
+  total += activeUh.uhDiklat ? (updated.biayaUhDiklat || 0) : 0;
 
   total += tiketVal;
   total += dukunganVal;

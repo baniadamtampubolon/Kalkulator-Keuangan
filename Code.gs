@@ -69,7 +69,8 @@ const DEFAULT_HEADERS = {
     'tiket_pulang_booking', 'tiket_pulang_maskapai', 'tiket_pulang_fare', 'hotel_nama',
     'hotel_checkin', 'hotel_checkout', 'hotel_malam', 'hotel_bill_folio', 'hotel_no_kamar',
     'riil_items_json', 'spj_nama_external', 'spj_sewa_kendaraan', 'spj_taksi_bandara',
-    'spj_biaya_reschedule', 'spj_kurs_valuta', 'spj_pengembalian_kas'
+    'spj_biaya_reschedule', 'spj_kurs_valuta', 'spj_pengembalian_kas',
+    'hari_uh_diklat', 'biaya_uh_diklat'
   ],
   REKAP: [
     'No SPBY', 'JENIS PENGAJUAN', 'No SPM', '', 'NAMA PEGAWAI INTERNAL INSPEKTORAT', 'NAMA EXTERNAL',
@@ -791,7 +792,9 @@ function doPost(e) {
           p.spjExtra?.taksiBandara || 0,
           p.spjExtra?.biayaReschedule || 0,
           p.spjExtra?.kursValuta || 0,
-          p.spjExtra?.pengembalianKas || 0
+          p.spjExtra?.pengembalianKas || 0,
+          p.hariUhDiklat || 0,
+          p.biayaUhDiklat || 0
         ]);
 
         rekapBatch.push([
@@ -827,7 +830,7 @@ function doPost(e) {
           p.lamaHari || 0,
           p.biayaUhBiasa || 0,
           p.biayaUh40 || p.biayaUh60 || 0,
-          (p.biayaUhHalfday || 0) + (p.biayaUhFullboard || 0),
+          (p.biayaUhHalfday || 0) + (p.biayaUhFullboard || 0) + (p.biayaUhDiklat || 0),
           p.biayaHotel || 0,
           p.biayaPenginapan30 || 0,
           p.biayaMeeting || 0,
@@ -850,10 +853,20 @@ function doPost(e) {
         ]);
       });
 
-      // Batch write DB_PESERTA
+      // Batch write DB_PESERTA (adjust column count safely to match existing sheet)
       if (pesertaBatch.length > 0) {
-        pesertaSheet.getRange(pesertaSheet.getLastRow() + 1, 1, pesertaBatch.length, pesertaBatch[0].length)
-          .setValues(pesertaBatch);
+        const pesertaCols = Math.max(pesertaSheet.getLastColumn(), pesertaBatch[0].length);
+        const adjustedPesertaBatch = pesertaBatch.map(function(row) {
+          if (row.length === pesertaCols) return row;
+          if (row.length < pesertaCols) {
+            const copy = row.slice();
+            while (copy.length < pesertaCols) copy.push('');
+            return copy;
+          }
+          return row.slice(0, pesertaCols);
+        });
+        pesertaSheet.getRange(pesertaSheet.getLastRow() + 1, 1, adjustedPesertaBatch.length, pesertaCols)
+          .setValues(adjustedPesertaBatch);
       }
 
       // Batch write REKAP_PERDIN_48KOLOM

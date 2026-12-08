@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { HeaderData, ParticipantRow, ActiveCostKey } from "@/lib/types";
+import { HeaderData, ParticipantRow, ActiveCostKey, ActiveUhKey } from "@/lib/types";
 import { buildRiilItemsForRow } from "@/lib/riilHelper";
+import { isDiklatUhActive } from "@/lib/diklatHelper";
 import { Printer, Edit3, RotateCcw } from "lucide-react";
 import { PrintAutoFitSheet } from "./PrintAutoFitSheet";
 
@@ -12,12 +13,14 @@ interface BiayaRiilDocProps {
   rows: ParticipantRow[];
   setRows?: React.Dispatch<React.SetStateAction<ParticipantRow[]>>;
   activeCols?: Record<ActiveCostKey, boolean>;
+  activeUh?: Record<ActiveUhKey, boolean>;
   isBundleMode?: boolean;
 }
 
 export const BiayaRiilDoc: React.FC<BiayaRiilDocProps> = ({
   header,
   rows,
+  activeUh,
   activeCols = {
     tiket: false,
     dukunganTransportasi: false,
@@ -55,6 +58,8 @@ export const BiayaRiilDoc: React.FC<BiayaRiilDocProps> = ({
       year: "numeric",
     });
   };
+
+  const isDiklatMode = isDiklatUhActive(activeUh, rows);
 
   // Filter rows to render
   const displayedRows = viewMode === "all" ? rows : [rows[viewMode as number]];
@@ -312,7 +317,11 @@ export const BiayaRiilDoc: React.FC<BiayaRiilDocProps> = ({
                 </div>
 
                 <p>
-                  2. Jumlah uang tersebut pada angka 1 di atas benar-benar dikeluarkan untuk pelaksanaan perjalanan dinas dimaksud dan apabila di kemudian hari terdapat kelebihan atas pembayaran, kami bersedia untuk menyetorkan kelebihan tersebut ke kas negara.
+                  2. Jumlah uang tersebut pada angka 1 di atas benar-benar dikeluarkan{" "}
+                  {isDiklatMode
+                    ? "untuk pelaksanaan kegiatan pendidikan dan pelatihan dimaksud"
+                    : "untuk pelaksanaan perjalanan dinas dimaksud"}{" "}
+                  dan apabila di kemudian hari terdapat kelebihan atas pembayaran, kami bersedia untuk menyetorkan kelebihan tersebut ke kas negara.
                 </p>
 
                 <p>
