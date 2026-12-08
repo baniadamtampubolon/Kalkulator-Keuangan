@@ -1500,7 +1500,7 @@ export const HeaderForm: React.FC<HeaderFormProps> = ({
             <div className="space-y-1.5">
               <label className="font-semibold text-slate-700 dark:text-slate-300 block">Pengajuan</label>
               <select
-                value={header.jenisPengajuan || "RAMPUNG"}
+                value={header.jenisPengajuan || "RENCANA"}
                 onChange={(e) =>
                   handleChange(
                     "jenisPengajuan",
@@ -1509,8 +1509,8 @@ export const HeaderForm: React.FC<HeaderFormProps> = ({
                 }
                 className="input-human w-full h-10 px-3 font-semibold text-slate-800 dark:text-slate-200 cursor-pointer"
               >
-                <option value="RAMPUNG">RAMPUNG</option>
                 <option value="RENCANA">RENCANA</option>
+                <option value="RAMPUNG">RAMPUNG</option>
                 <option value="MERAMPUNGKAN">MERAMPUNGKAN</option>
               </select>
             </div>

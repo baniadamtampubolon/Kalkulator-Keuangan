@@ -865,7 +865,7 @@ export const RekapPerdinTab: React.FC<RekapPerdinTabProps> = ({
                         {String(item["No SPBY"] || "—")}
                       </td>
                       <td className="p-2 border-r border-slate-200 dark:border-slate-800 font-medium text-slate-800 dark:text-slate-200">
-                        {String(item["JENIS PENGAJUAN"] || "RAMPUNG")}
+                        {String(item["JENIS PENGAJUAN"] || "RENCANA")}
                       </td>
                       <td className="p-2 border-r border-slate-200 dark:border-slate-800 font-mono font-semibold text-slate-800 dark:text-slate-200">
                         {String(item["No SPM"] || "—")}

@@ -14,7 +14,7 @@ interface ModalRekapRowEditorProps {
 }
 const getDefaultFormData = (): Record<string, unknown> => ({
   "No SPBY": "",
-  "JENIS PENGAJUAN": "RAMPUNG",
+  "JENIS PENGAJUAN": "RENCANA",
   "No SPM": "00073T",
   "": "",
   "NAMA PEGAWAI INTERNAL INSPEKTORAT": "",
@@ -238,12 +238,12 @@ const ModalRekapRowEditorDialog: React.FC<ModalRekapRowEditorProps> = ({
                 <div className="space-y-1">
                   <label className="font-semibold text-slate-700 dark:text-slate-300">Jenis Pengajuan</label>
                   <select
-                    value={String(formData["JENIS PENGAJUAN"] || "RAMPUNG")}
+                    value={String(formData["JENIS PENGAJUAN"] || "RENCANA")}
                     onChange={(e) => handleChange("JENIS PENGAJUAN", e.target.value)}
                     className="input-glass w-full h-8 px-2 text-xs font-medium cursor-pointer"
                   >
-                    <option value="RAMPUNG">RAMPUNG</option>
                     <option value="RENCANA">RENCANA</option>
+                    <option value="RAMPUNG">RAMPUNG</option>
                     <option value="MERAMPUNGKAN">MERAMPUNGKAN</option>
                   </select>
                 </div>

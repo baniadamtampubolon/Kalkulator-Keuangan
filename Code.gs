@@ -507,7 +507,7 @@ function doPost(e) {
         kode_kegiatan: header.kodeKegiatan || '',
         nama_kegiatan: header.namaKegiatan || '',
         perihal: header.perihal || header.keteranganMemo || 'Permintaan Pembayaran Langsung (LS) Perjalanan Dinas',
-        jenis_pengajuan: header.jenisPengajuan || 'RAMPUNG',
+        jenis_pengajuan: header.jenisPengajuan || 'RENCANA',
         no_spm: finalNoSpmToUse,
         no_spby: header.noSpby || '',
         jenis_perdin: header.jenisPerdin || 'Perdin Luar Kota',
@@ -816,7 +816,7 @@ function doPost(e) {
 
         rekapBatch.push([
           header.noSpby || '',
-          header.jenisPengajuan || 'RAMPUNG',
+          header.jenisPengajuan || 'RENCANA',
           finalNoSpmToUse,
           '',
           p.spjExtra?.namaExternal ? '' : p.nama,

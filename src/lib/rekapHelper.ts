@@ -405,7 +405,7 @@ export function formatRowTo48Columns(
 
     // 48 Column Standard SPJ Fields
     "No SPBY": header.noSpby || "",
-    "JENIS PENGAJUAN": header.jenisPengajuan || "RAMPUNG",
+    "JENIS PENGAJUAN": header.jenisPengajuan || "RENCANA",
     "No SPM": header.noSpm || "",
     "": "",
     "NAMA PEGAWAI INTERNAL INSPEKTORAT": r.namaExternal ? "" : r.nama,
