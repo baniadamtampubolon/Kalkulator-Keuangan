@@ -121,8 +121,10 @@ export const HeaderForm: React.FC<HeaderFormProps> = ({
         }
       }
 
+      const statusUpper = String(m.status || "").trim().toUpperCase();
       const isUsed = Boolean(
-        (m.status && String(m.status).trim().toUpperCase().includes("TERPAKAI")) ||
+        statusUpper.includes("TERPAKAI") ||
+        statusUpper.includes("DIKUNCI") ||
         (m.id_kegiatan_ref && String(m.id_kegiatan_ref).trim().length > 0) ||
         (m.perihal && String(m.perihal).trim().length > 0) ||
         (m.tanggal_memo && String(m.tanggal_memo).trim().length > 0) ||

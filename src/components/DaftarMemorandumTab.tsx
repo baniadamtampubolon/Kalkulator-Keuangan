@@ -9,9 +9,14 @@ import {
   saveCustomMemo,
   mergeAndSortMemoList,
   exportMemoListToExcel,
+  isMemoEntryUsed,
+  isMemoStatusLockedDraft,
 } from "@/lib/memoHelper";
 import { getSavedKegiatanList } from "@/lib/kegiatanHelper";
-import { deleteMemoFromGoogleSheet } from "@/lib/googleSheetsService";
+import {
+  deleteMemoFromGoogleSheet,
+  updateMemoInGoogleSheet,
+} from "@/lib/googleSheetsService";
 import { LIST_NOMOR_KOMPONEN } from "@/data/mak_akun";
 import { getMonthRoman } from "@/lib/calc";
 import {
@@ -38,7 +43,16 @@ import {
 
 interface DaftarMemorandumTabProps {
   memoList: NomorMemo[];
-  onSelectMemo?: (memoNumber: string, memoPerihal?: string) => void;
+  onSelectMemo?: (
+    memoNumber: string,
+    memoPerihal?: string,
+    memoMeta?: {
+      idKegiatanRef?: string;
+      tanggalMemo?: string;
+      mak?: string;
+      isOrphanUsed?: boolean;
+    }
+  ) => void;
   onLoadKegiatan?: (kegiatan: SavedKegiatan) => void;
   onRefreshMemo?: () => Promise<void>;
 }
@@ -60,11 +74,12 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "TERPAKAI" | "TERSEDIA">("ALL");
   const [bulanFilter, setBulanFilter] = useState<string>("ALL");
-  const [spjFilter, setSpjFilter] = useState<"ALL" | "WITH_SPJ" | "WITHOUT_SPJ">("ALL");
+  const [spjFilter, setSpjFilter] = useState<"ALL" | "WITH_SPJ" | "ORPHAN_USED" | "WITHOUT_SPJ">("ALL");
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
 
   // Modal State: Create or Edit Memo
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isSavingModal, setIsSavingModal] = useState(false);
   const [editingMemo, setEditingMemo] = useState<NomorMemo | null>(null);
   const [deleteTargetMemo, setDeleteTargetMemo] = useState<{
     memo: NomorMemo;
@@ -160,17 +175,15 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
   const stats = useMemo(() => {
     const total = fullMemoList.length;
     let terpakaiCount = 0;
+    let linkedCount = 0;
+    let orphanUsedCount = 0;
     let maxSeq = 0;
     let latestMemoStr = "";
     let totalBiaya = 0;
 
     for (const m of fullMemoList) {
       const seq = extractMemoSeqNumber(m);
-      const isUsed = Boolean(
-        (m.status && String(m.status).toUpperCase().includes("TERPAKAI")) ||
-        (m.perihal && String(m.perihal).trim().length > 0) ||
-        (m.id_kegiatan_ref && String(m.id_kegiatan_ref).trim().length > 0)
-      );
+      const isUsed = isMemoEntryUsed(m);
 
       if (isUsed) {
         terpakaiCount++;
@@ -183,6 +196,11 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
 
       const format = (m.format_lengkap || m.noMemo || `M.${seq}`).toLowerCase();
       const linked = resolveLinkedKegiatan(m, seq, format);
+      if (linked) {
+        linkedCount++;
+      } else if (isUsed) {
+        orphanUsedCount++;
+      }
       const rawNom = m.nominal ? Number(String(m.nominal).replace(/\D/g, "")) : (linked?.grandTotal || 0);
       if (!isNaN(rawNom) && rawNom > 0) {
         totalBiaya += rawNom;
@@ -198,6 +216,8 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
       total,
       terpakaiCount,
       tersediaCount,
+      linkedCount,
+      orphanUsedCount,
       totalBiaya,
       maxSeq,
       latestMemoStr: latestMemoStr || `M.320/INS/PPK/XI/2026`,
@@ -238,11 +258,7 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
       }
 
       // Status filter
-      const isUsed = Boolean(
-        (m.status && String(m.status).toUpperCase().includes("TERPAKAI")) ||
-        (m.perihal && String(m.perihal).trim().length > 0) ||
-        (m.id_kegiatan_ref && String(m.id_kegiatan_ref).trim().length > 0)
-      );
+      const isUsed = isMemoEntryUsed(m);
 
       if (statusFilter === "TERPAKAI" && !isUsed) return false;
       if (statusFilter === "TERSEDIA" && isUsed) return false;
@@ -255,10 +271,10 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
       }
 
       // SPJ Linked filter
-      const hasSpj = Boolean(linked) || Boolean(m.id_kegiatan_ref);
-
-      if (spjFilter === "WITH_SPJ" && !hasSpj) return false;
-      if (spjFilter === "WITHOUT_SPJ" && hasSpj) return false;
+      const hasLinkedSpj = Boolean(linked);
+      if (spjFilter === "WITH_SPJ" && !hasLinkedSpj) return false;
+      if (spjFilter === "ORPHAN_USED" && !(isUsed && !hasLinkedSpj)) return false;
+      if (spjFilter === "WITHOUT_SPJ" && (hasLinkedSpj || isUsed)) return false;
 
       return true;
     });
@@ -353,13 +369,17 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
     setIsModalOpen(true);
   };
 
-  // Save Memo Modal Form
-  const handleSaveModalForm = (e: React.FormEvent) => {
+  // Save Memo Modal Form (Simpan lokal & sinkronkan ke MASTER_MEMO Cloud)
+  const handleSaveModalForm = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingModal) return;
+    setIsSavingModal(true);
+
     const seq = parseInt(modalForm.nomorUrut, 10) || stats.nextSeq;
     const cleanUnit = modalForm.unit.startsWith("/") ? modalForm.unit : `/${modalForm.unit}/`;
     const cleanTahun = modalForm.tahun.startsWith("/") ? modalForm.tahun : `/${modalForm.tahun}`;
     const formatLengkap = `${modalForm.prefix}${seq}${cleanUnit}${modalForm.bulanRomawi}${cleanTahun}`;
+    const numericNominal = modalForm.nominal ? Number(modalForm.nominal.replace(/\D/g, "")) : "";
 
     const newMemoEntry: NomorMemo = {
       tahun_anggaran: parseInt(modalForm.tahun.replace(/\D/g, ""), 10) || 2026,
@@ -369,7 +389,7 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
       perihal: modalForm.perihal.trim(),
       id_kegiatan_ref: modalForm.idKegiatanRef.trim(),
       status: modalForm.status,
-      nominal: modalForm.nominal ? Number(modalForm.nominal.replace(/\D/g, "")) : "",
+      nominal: numericNominal,
       MAK: modalForm.mak.trim(),
       mak: modalForm.mak.trim(),
       noMemo: formatLengkap,
@@ -381,10 +401,35 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
       tanggal: modalForm.tanggalMemo,
     };
 
-    saveCustomMemo(newMemoEntry);
-    setIsModalOpen(false);
-    setToastMessage(`Nomor memorandum ${formatLengkap} berhasil disimpan!`);
-    setTimeout(() => setToastMessage(null), 3000);
+    try {
+      saveCustomMemo(newMemoEntry);
+      const res = await updateMemoInGoogleSheet({
+        oldNomorMemo: editingMemo ? (editingMemo.format_lengkap || editingMemo.noMemo || "") : "",
+        nomorMemo: formatLengkap,
+        nomorUrut: seq,
+        tahunAnggaran: parseInt(modalForm.tahun.replace(/\D/g, ""), 10) || 2026,
+        tanggalMemo: modalForm.tanggalMemo,
+        perihal: modalForm.perihal.trim(),
+        idKegiatanRef: modalForm.idKegiatanRef.trim(),
+        status: modalForm.status,
+        nominal: numericNominal,
+        mak: modalForm.mak.trim(),
+      });
+
+      setCustomList(getCustomMemoList());
+      setIsModalOpen(false);
+      if (res.success && onRefreshMemo) {
+        await onRefreshMemo();
+      }
+      setToastMessage(
+        res.success
+          ? `Nomor memorandum ${formatLengkap} berhasil diperbarui di Buku Kendali & Cloud!`
+          : `Nomor memorandum ${formatLengkap} disimpan lokal (${res.message}).`
+      );
+      setTimeout(() => setToastMessage(null), 3500);
+    } finally {
+      setIsSavingModal(false);
+    }
   };
 
   const handleConfirmDeleteMemo = async () => {
@@ -622,12 +667,19 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
             {/* Filter Hubungan dengan Berkas SPJ */}
             <select
               value={spjFilter}
-              onChange={(e) => setSpjFilter(e.target.value as "ALL" | "WITH_SPJ" | "WITHOUT_SPJ")}
+              onChange={(e) =>
+                setSpjFilter(
+                  e.target.value as "ALL" | "WITH_SPJ" | "ORPHAN_USED" | "WITHOUT_SPJ"
+                )
+              }
               className="input-human h-10 px-3 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer bg-white dark:bg-slate-900"
             >
               <option value="ALL">Semua Berkas</option>
-              <option value="WITH_SPJ">Ada Berkas SPJ ({savedKegiatanList.length})</option>
-              <option value="WITHOUT_SPJ">Belum Terhubung SPJ</option>
+              <option value="WITH_SPJ">Terhubung ke SPJ ({stats.linkedCount})</option>
+              <option value="ORPHAN_USED">
+                Belum Masuk Daftar Kegiatan ({stats.orphanUsedCount})
+              </option>
+              <option value="WITHOUT_SPJ">Slot Kosong ({stats.tersediaCount})</option>
             </select>
 
             {/* View Mode Toggle */}
@@ -717,14 +769,12 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
                   const formatLengkap = memo.format_lengkap || memo.noMemo || `M.${seq}/INS/PPK/XI/2026`;
                   const isCopied = copiedMemo === formatLengkap;
                   const tglDisplay = formatMemoDate(memo.tanggal_memo || memo.tanggal);
-                  const isUsed = Boolean(
-                    (memo.status && String(memo.status).toUpperCase().includes("TERPAKAI")) ||
-                    (memo.perihal && String(memo.perihal).trim().length > 0) ||
-                    (memo.id_kegiatan_ref && String(memo.id_kegiatan_ref).trim().length > 0)
-                  );
+                  const isUsed = isMemoEntryUsed(memo);
+                  const isLockedDraft = isMemoStatusLockedDraft(memo.status);
                   const makDisplay = (memo.MAK || memo.mak || "").trim();
 
                   const linkedKegiatan = resolveLinkedKegiatan(memo, seq, formatLengkap.toLowerCase());
+                  const isOrphanUsed = isUsed && !linkedKegiatan;
                   const judulKegiatan = (
                     linkedKegiatan?.namaKegiatan ||
                     linkedKegiatan?.header?.keteranganKegiatan ||
@@ -787,7 +837,7 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
                           )}
                         </div>
 
-                        {linkedKegiatan && (
+                        {linkedKegiatan ? (
                           <button
                             type="button"
                             onClick={() => {
@@ -799,7 +849,15 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
                             <CheckCircle2 className="w-3 h-3 shrink-0" />
                             <span className="font-mono">{linkedKegiatan.idKegiatan}</span>
                           </button>
-                        )}
+                        ) : isOrphanUsed ? (
+                          <span
+                            className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-800 px-1.5 py-0.5 rounded-md"
+                            title="Nomor memo tercatat di daftar memo tetapi belum tersimpan di Daftar Kegiatan"
+                          >
+                            <AlertTriangle className="w-3 h-3 shrink-0" />
+                            <span>Belum di Daftar Kegiatan</span>
+                          </span>
+                        ) : null}
                       </td>
 
                       {/* Judul Kegiatan & Perihal (Tampil Penuh, Bersih) */}
@@ -833,43 +891,75 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
                         )}
                         <span
                           className={`inline-flex items-center justify-end gap-1.5 text-[11px] font-semibold ${
-                            isUsed
+                            linkedKegiatan
+                              ? "text-emerald-700 dark:text-emerald-400"
+                              : isOrphanUsed
+                              ? "text-amber-700 dark:text-amber-400"
+                              : isUsed
                               ? "text-emerald-700 dark:text-emerald-400"
                               : "text-slate-400 dark:text-slate-500"
                           }`}
                         >
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${
-                              isUsed ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"
+                              linkedKegiatan
+                                ? "bg-emerald-500"
+                                : isOrphanUsed
+                                ? "bg-amber-500"
+                                : isUsed
+                                ? "bg-emerald-500"
+                                : "bg-slate-300 dark:bg-slate-600"
                             }`}
                           />
-                          <span>{isUsed ? "Terpakai" : "Tersedia"}</span>
+                          <span>
+                            {isLockedDraft
+                              ? "Dikunci Draft"
+                              : isUsed
+                              ? "Terpakai"
+                              : "Tersedia"}
+                          </span>
                         </span>
                       </td>
 
                       {/* Aksi Cepat */}
                       <td className="py-3 px-3.5 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
-                          {onSelectMemo && (
-                            <button
-                              type="button"
-                              onClick={() => onSelectMemo(formatLengkap, memo.perihal)}
-                              className="btn-tactile inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0071e3] hover:bg-[#0077ed] text-white text-[11px] font-semibold cursor-pointer"
-                              title="Pilih nomor memorandum ini untuk pengajuan SPJ saat ini"
-                            >
-                              <span>Gunakan</span>
-                            </button>
-                          )}
-
-                          {linkedKegiatan && onLoadKegiatan && (
+                          {linkedKegiatan && onLoadKegiatan ? (
                             <button
                               type="button"
                               onClick={() => onLoadKegiatan(linkedKegiatan)}
-                              className="p-1.5 rounded-lg text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors cursor-pointer"
-                              title="Buka Berkas SPJ ini di Kalkulator"
+                              className="btn-tactile inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0071e3] hover:bg-[#0077ed] text-white text-[11px] font-semibold cursor-pointer"
+                              title="Buka berkas SPJ lengkap untuk mengedit"
                             >
-                              <ExternalLink className="w-3.5 h-3.5" />
+                              <ExternalLink className="w-3 h-3" />
+                              <span>Buka Berkas</span>
                             </button>
+                          ) : (
+                            onSelectMemo && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onSelectMemo(formatLengkap, memo.perihal, {
+                                    idKegiatanRef: memo.id_kegiatan_ref,
+                                    tanggalMemo: memo.tanggal_memo || memo.tanggal,
+                                    mak: memo.MAK || memo.mak,
+                                    isOrphanUsed,
+                                  })
+                                }
+                                className={`btn-tactile inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-white text-[11px] font-semibold cursor-pointer ${
+                                  isOrphanUsed
+                                    ? "bg-amber-600 hover:bg-amber-700"
+                                    : "bg-[#0071e3] hover:bg-[#0077ed]"
+                                }`}
+                                title={
+                                  isOrphanUsed
+                                    ? "Lanjutkan pengisian SPJ dengan nomor memo ini agar masuk ke Daftar Kegiatan"
+                                    : "Pilih nomor memorandum ini untuk pengajuan SPJ saat ini"
+                                }
+                              >
+                                <span>{isOrphanUsed ? "Lanjutkan Berkas" : "Gunakan"}</span>
+                              </button>
+                            )
                           )}
 
                           <button
@@ -926,14 +1016,12 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
             const formatLengkap = memo.format_lengkap || memo.noMemo || `M.${seq}/INS/PPK/XI/2026`;
             const isCopied = copiedMemo === formatLengkap;
             const tglDisplay = formatMemoDate(memo.tanggal_memo || memo.tanggal);
-            const isUsed = Boolean(
-              (memo.status && String(memo.status).toUpperCase().includes("TERPAKAI")) ||
-              (memo.perihal && String(memo.perihal).trim().length > 0) ||
-              (memo.id_kegiatan_ref && String(memo.id_kegiatan_ref).trim().length > 0)
-            );
+            const isUsed = isMemoEntryUsed(memo);
+            const isLockedDraft = isMemoStatusLockedDraft(memo.status);
             const makDisplay = (memo.MAK || memo.mak || "").trim();
 
             const linkedKegiatan = resolveLinkedKegiatan(memo, seq, formatLengkap.toLowerCase());
+            const isOrphanUsed = isUsed && !linkedKegiatan;
             const judulKegiatan = (
               linkedKegiatan?.namaKegiatan ||
               linkedKegiatan?.header?.keteranganKegiatan ||
@@ -991,15 +1079,25 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
 
                     <span
                       className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                        isUsed ? "text-emerald-700 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500"
+                        isOrphanUsed
+                          ? "text-amber-700 dark:text-amber-400"
+                          : isUsed
+                          ? "text-emerald-700 dark:text-emerald-400"
+                          : "text-slate-400 dark:text-slate-500"
                       }`}
                     >
                       <span
                         className={`w-1.5 h-1.5 rounded-full ${
-                          isUsed ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"
+                          isOrphanUsed
+                            ? "bg-amber-500"
+                            : isUsed
+                            ? "bg-emerald-500"
+                            : "bg-slate-300 dark:bg-slate-600"
                         }`}
                       />
-                      <span>{isUsed ? "Terpakai" : "Tersedia"}</span>
+                      <span>
+                        {isLockedDraft ? "Dikunci Draft" : isUsed ? "Terpakai" : "Tersedia"}
+                      </span>
                     </span>
                   </div>
 
@@ -1026,7 +1124,7 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
                     <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
                       {nominalDisplay > 0 ? `Rp${nominalDisplay.toLocaleString("id-ID")}` : "-"}
                     </span>
-                    {linkedKegiatan && (
+                    {linkedKegiatan ? (
                       <button
                         type="button"
                         onClick={() => {
@@ -1037,7 +1135,12 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
                         <CheckCircle2 className="w-3 h-3" />
                         <span className="font-mono">{linkedKegiatan.idKegiatan}</span>
                       </button>
-                    )}
+                    ) : isOrphanUsed ? (
+                      <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-800 px-1.5 py-0.5 rounded-md">
+                        <AlertTriangle className="w-3 h-3" />
+                        <span>Belum di Daftar Kegiatan</span>
+                      </span>
+                    ) : null}
                   </div>
                 </div>
 
@@ -1070,15 +1173,37 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
                     </button>
                   </div>
 
-                  {onSelectMemo && (
+                  {linkedKegiatan && onLoadKegiatan ? (
                     <button
                       type="button"
-                      onClick={() => onSelectMemo(formatLengkap, memo.perihal)}
+                      onClick={() => onLoadKegiatan(linkedKegiatan)}
                       className="btn-tactile inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0071e3] hover:bg-[#0077ed] text-white text-xs font-semibold cursor-pointer"
                     >
-                      <span>Gunakan Nomor</span>
-                      <ArrowRight className="w-3 h-3" />
+                      <span>Buka Berkas</span>
+                      <ExternalLink className="w-3 h-3" />
                     </button>
+                  ) : (
+                    onSelectMemo && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSelectMemo(formatLengkap, memo.perihal, {
+                            idKegiatanRef: memo.id_kegiatan_ref,
+                            tanggalMemo: memo.tanggal_memo || memo.tanggal,
+                            mak: memo.MAK || memo.mak,
+                            isOrphanUsed,
+                          })
+                        }
+                        className={`btn-tactile inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-white text-xs font-semibold cursor-pointer ${
+                          isOrphanUsed
+                            ? "bg-amber-600 hover:bg-amber-700"
+                            : "bg-[#0071e3] hover:bg-[#0077ed]"
+                        }`}
+                      >
+                        <span>{isOrphanUsed ? "Lanjutkan Berkas" : "Gunakan Nomor"}</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </button>
+                    )
                   )}
                 </div>
               </div>
@@ -1190,6 +1315,7 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
                     className="input-human w-full h-9 px-3 font-semibold text-slate-900 dark:text-slate-100 cursor-pointer bg-white dark:bg-slate-900"
                   >
                     <option value="TERPAKAI">TERPAKAI</option>
+                    <option value="DIKUNCI (DRAFT)">DIKUNCI (DRAFT)</option>
                     <option value="TERSEDIA">TERSEDIA / KOSONG</option>
                     <option value="BATAL">BATAL</option>
                   </select>
@@ -1260,9 +1386,11 @@ export const DaftarMemorandumTab: React.FC<DaftarMemorandumTabProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="btn-tactile px-4 py-2 rounded-xl bg-[#0071e3] hover:bg-[#0077ed] text-white font-semibold shadow-sm cursor-pointer"
+                  disabled={isSavingModal}
+                  className="btn-tactile inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0071e3] hover:bg-[#0077ed] text-white font-semibold shadow-sm cursor-pointer disabled:opacity-50"
                 >
-                  Simpan Nomor Memo
+                  {isSavingModal && <RotateCw className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isSavingModal ? "Menyimpan..." : "Simpan Nomor Memo"}</span>
                 </button>
               </div>
             </form>

@@ -369,19 +369,23 @@ function doPost(e) {
       const idWasReassigned = idResolution.reassigned;
       header.idKegiatan = finalIdKegiatan;
 
-      // 1. Simpan / Perbarui nomor memorandum di MASTER_MEMO (9 Kolom Baku) dengan proteksi tabrakan
-      const memoRes = upsertMemo(memoSheet, header.nomorMemo, {
+      // 0b. Validasi & resolusi nomor memorandum (read-only dahulu, penulisan MASTER_MEMO dilakukan setelah DB_KEGIATAN berhasil)
+      const memoPerihalClean =
+        String(header.perihal || header.keteranganMemo || '').trim() ||
+        'Permintaan Pembayaran Langsung (LS) Perjalanan Dinas';
+      const memoPlan = resolveMemoAllocation(memoSheet, header.nomorMemo, {
         tanggal: header.tanggalMemo || header.tanggalSpd || '',
-        perihal: header.keteranganKegiatan || header.keteranganMemo || header.perihal || 'Permintaan Pembayaran Langsung (LS) Perjalanan Dinas',
+        perihal: memoPerihalClean,
         nominal: header.grandTotal || 0,
         mak: header.kodeMak || '524111',
         idKegiatan: finalIdKegiatan,
         isNewRecord: isNewRecord,
         oldNomorMemo: header.oldNomorMemo || '',
-        reservedMemo: reservedMemoToken
-      }, true);
-      const assignedMemo = typeof memoRes === 'object' ? memoRes.memoStr : memoRes;
-      const memoWasReassigned = typeof memoRes === 'object' ? Boolean(memoRes.reassigned) : false;
+        reservedMemo: reservedMemoToken,
+        status: 'TERPAKAI'
+      });
+      const assignedMemo = memoPlan.memoStr;
+      const memoWasReassigned = Boolean(memoPlan.reassigned);
 
       // 1b. Resolusi SPD otomatis bila isNewRecord & SPD sudah dipakai kegiatan lain (cegah tabrakan SPD antar user)
       let spdWasReassigned = false;
@@ -498,7 +502,27 @@ function doPost(e) {
       const rawKotaTujuan = header.kotaTujuanList;
       const kotaTujuanListStr = typeof rawKotaTujuan === 'string' ? rawKotaTujuan : JSON.stringify(rawKotaTujuan || []);
 
-      const payloadJsonStr = snapshotObj ? JSON.stringify(snapshotObj) : (header.payload_json || '');
+      let payloadJsonStr = snapshotObj ? JSON.stringify(snapshotObj) : (header.payload_json || '');
+      if (payloadJsonStr.length > 48000 && snapshotObj) {
+        try {
+          const slimSnapshot = JSON.parse(JSON.stringify(snapshotObj));
+          if (Array.isArray(slimSnapshot.rows)) {
+            slimSnapshot.rows = slimSnapshot.rows.map(function(r) {
+              const copy = Object.assign({}, r);
+              if (Array.isArray(copy.riilItems) && copy.riilItems.length === 0) delete copy.riilItems;
+              return copy;
+            });
+          }
+          payloadJsonStr = JSON.stringify(slimSnapshot);
+        } catch (slimErr) {}
+      }
+      if (payloadJsonStr.length > 49500) {
+        return createJsonResponse({
+          status: 'error',
+          message: 'Ukuran data kegiatan (payload_json) melebihi batas maksimum 50.000 karakter per sel Google Sheets. Silakan bagi kegiatan menjadi dua berkas.'
+        });
+      }
+
       const finalNoSpmToUse = header.noSpm || existingManualSpm || '';
       const wasAutoReassigned = Boolean(idWasReassigned || memoWasReassigned || spdWasReassigned);
 
@@ -506,7 +530,7 @@ function doPost(e) {
         id_kegiatan: header.idKegiatan || '',
         kode_kegiatan: header.kodeKegiatan || '',
         nama_kegiatan: header.namaKegiatan || '',
-        perihal: header.perihal || header.keteranganMemo || 'Permintaan Pembayaran Langsung (LS) Perjalanan Dinas',
+        perihal: memoPerihalClean,
         jenis_pengajuan: header.jenisPengajuan || 'RENCANA',
         no_spm: finalNoSpmToUse,
         no_spby: header.noSpby || '',
@@ -704,7 +728,10 @@ function doPost(e) {
           initialPeriode: String(payload.anggaranPeriode || 'November 2026')
         });
 
-        logAction(ss, 'SAVE_' + spjType, header.idKegiatan, 'Berhasil menyimpan ' + jenisSpjLabel + ' ke ' + targetPengadaanSheetName);
+      // Commit MASTER_MEMO setelah DB_KEGIATAN, Rekap, dan Anggaran sukses ditulis
+      commitMemoAllocation(memoSheet, memoPlan);
+
+      logAction(ss, 'SAVE_' + spjType, header.idKegiatan, 'Berhasil menyimpan ' + jenisSpjLabel + ' ke ' + targetPengadaanSheetName);
 
         return createJsonResponse({
           status: 'success',
@@ -926,6 +953,9 @@ function doPost(e) {
         initialAnggaranRows: Array.isArray(payload.initialAnggaranRows) ? payload.initialAnggaranRows : null,
         initialPeriode: String(payload.anggaranPeriode || 'November 2026')
       });
+
+      // Commit MASTER_MEMO setelah DB_KEGIATAN, DB_PESERTA, Rekap, dan Anggaran sukses ditulis
+      commitMemoAllocation(memoSheet, memoPlan);
 
       logAction(ss, 'SAVE_PERDIN', header.idKegiatan, 'Berhasil menyimpan transaksi ' + (header.namaKegiatan || ''));
 
@@ -1164,7 +1194,8 @@ function doPost(e) {
         idKegiatan: finalIdKegiatan,
         isNewRecord: isNewRecord,
         oldNomorMemo: payload.oldNomorMemo || '',
-        reservedMemo: reservedMemoToken
+        reservedMemo: reservedMemoToken,
+        status: 'DIKUNCI (DRAFT)'
       }, true);
 
       const assignedMemo = typeof memoRes === 'object' ? memoRes.memoStr : memoRes;
@@ -1206,6 +1237,84 @@ function doPost(e) {
         nextAvailableMemo: nextAvailableMemo,
         wasReassigned: Boolean(memoWasReassigned || idResolution.reassigned),
         memo: updatedMemos
+      });
+    }
+
+    // 4d. PERBARUI DATA BARIS MEMORANDUM DI MASTER_MEMO DARI MODAL DAFTAR MEMORANDUM
+    if (action === 'UPDATE_MEMO') {
+      const memoSheet = getOrCreateSheet(ss, SHEET_NAMES.MEMO, DEFAULT_HEADERS.MEMO);
+      const oldNomorMemo = String(payload.oldNomorMemo || '').trim();
+      const nomorMemo = String(payload.nomorMemo || payload.formatLengkap || '').trim();
+      const nomorUrut = String(payload.nomorUrut || '').trim();
+
+      if (!nomorMemo && !nomorUrut) {
+        return createJsonResponse({ status: 'error', message: 'Nomor Memorandum wajib diisi.' });
+      }
+
+      const lastRow = memoSheet.getLastRow();
+      const data = lastRow >= 1 ? memoSheet.getDataRange().getValues() : [];
+      const headers = data[0] || DEFAULT_HEADERS.MEMO;
+      const colTahun = headers.indexOf('tahun_anggaran') !== -1 ? headers.indexOf('tahun_anggaran') : 0;
+      const colUrut = headers.indexOf('nomor_urut') !== -1 ? headers.indexOf('nomor_urut') : 1;
+      const colFormat = headers.indexOf('format_lengkap') !== -1 ? headers.indexOf('format_lengkap') : 2;
+      const colTgl = headers.indexOf('tanggal_memo') !== -1 ? headers.indexOf('tanggal_memo') : 3;
+      const colPerihal = headers.indexOf('perihal') !== -1 ? headers.indexOf('perihal') : 4;
+      const colRef = headers.indexOf('id_kegiatan_ref') !== -1 ? headers.indexOf('id_kegiatan_ref') : 5;
+      const colStatus = headers.indexOf('status') !== -1 ? headers.indexOf('status') : 6;
+      const colNominal = headers.indexOf('nominal') !== -1 ? headers.indexOf('nominal') : 7;
+      const colMak = headers.indexOf('MAK') !== -1 ? headers.indexOf('MAK') : (headers.indexOf('mak') !== -1 ? headers.indexOf('mak') : 8);
+
+      const seqFromFmt = (nomorMemo.match(/\bM\.?\s*(\d+)/i) || [])[1] || '';
+      const targetSeq = nomorUrut || seqFromFmt;
+      const tahunVal = Number(payload.tahunAnggaran) || 2026;
+      const statusVal = String(payload.status || 'TERPAKAI').trim() || 'TERPAKAI';
+      const perihalVal = String(payload.perihal || '').trim();
+      const tanggalVal = String(payload.tanggalMemo || '').trim();
+      const refVal = String(payload.idKegiatanRef || '').trim();
+      const makVal = String(payload.mak || '').trim();
+      const nominalVal = payload.nominal !== undefined && payload.nominal !== null && payload.nominal !== '' ? Number(payload.nominal) || 0 : '';
+
+      let targetRowNum = -1;
+      const oldLower = oldNomorMemo.toLowerCase();
+      const newLower = nomorMemo.toLowerCase();
+      for (let i = 1; i < data.length; i++) {
+        const rowFmt = String(colFormat !== -1 ? data[i][colFormat] : data[i][2] || '').trim().toLowerCase();
+        const rowUrut = String(colUrut !== -1 ? data[i][colUrut] : data[i][1] || '').trim();
+        if ((oldLower && rowFmt === oldLower) || (newLower && rowFmt === newLower) || (targetSeq && rowUrut === targetSeq)) {
+          targetRowNum = i + 1;
+          break;
+        }
+      }
+
+      if (targetRowNum !== -1) {
+        if (colTahun !== -1) memoSheet.getRange(targetRowNum, colTahun + 1).setValue(tahunVal);
+        if (colUrut !== -1 && targetSeq) memoSheet.getRange(targetRowNum, colUrut + 1).setValue(Number(targetSeq));
+        if (colFormat !== -1 && nomorMemo) memoSheet.getRange(targetRowNum, colFormat + 1).setValue(nomorMemo);
+        if (colTgl !== -1) memoSheet.getRange(targetRowNum, colTgl + 1).setValue(tanggalVal);
+        if (colPerihal !== -1) memoSheet.getRange(targetRowNum, colPerihal + 1).setValue(perihalVal);
+        if (colRef !== -1) memoSheet.getRange(targetRowNum, colRef + 1).setValue(refVal);
+        if (colStatus !== -1) memoSheet.getRange(targetRowNum, colStatus + 1).setValue(statusVal);
+        if (colNominal !== -1) memoSheet.getRange(targetRowNum, colNominal + 1).setValue(nominalVal);
+        if (colMak !== -1) memoSheet.getRange(targetRowNum, colMak + 1).setValue(makVal);
+      } else {
+        memoSheet.appendRow([
+          tahunVal,
+          Number(targetSeq) || '',
+          nomorMemo,
+          tanggalVal,
+          perihalVal,
+          refVal,
+          statusVal,
+          nominalVal,
+          makVal
+        ]);
+      }
+
+      logAction(ss, 'UPDATE_MEMO', nomorMemo || targetSeq, 'Memperbarui metadata memorandum ' + (nomorMemo || targetSeq));
+      return createJsonResponse({
+        status: 'success',
+        message: 'Data memorandum ' + (nomorMemo || targetSeq) + ' berhasil diperbarui di MASTER_MEMO Cloud.',
+        memo: sheetToObjects(memoSheet)
       });
     }
 
@@ -1504,8 +1613,17 @@ function collectUsedSpdNumbers(pesertaSheet, excludeIdKegiatan) {
   return { used: used, maxNum: maxNum };
 }
 
-function upsertMemo(sheet, nomorMemo, info, returnDetailed) {
-  if (!sheet) return returnDetailed ? { memoStr: '', reassigned: false } : '';
+function resolveMemoAllocation(sheet, nomorMemo, info) {
+  if (!sheet) {
+    return {
+      memoStr: String(nomorMemo || '').trim(),
+      reassigned: false,
+      targetYear: '2026',
+      targetNum: '',
+      claimRowNum: -1,
+      info: info || {}
+    };
+  }
   let memoStr = String(nomorMemo || '').trim();
   const infoIdKgt = String(info.idKegiatan || '').trim();
   const isNewRecord = Boolean(info.isNewRecord);
@@ -1517,15 +1635,11 @@ function upsertMemo(sheet, nomorMemo, info, returnDetailed) {
   const data = lastRow >= 1 ? sheet.getDataRange().getValues() : [];
   const headers = data[0] || DEFAULT_HEADERS.MEMO;
 
-  const colTahun = headers.indexOf('tahun_anggaran') !== -1 ? headers.indexOf('tahun_anggaran') : 0;
   const colUrut = headers.indexOf('nomor_urut') !== -1 ? headers.indexOf('nomor_urut') : 1;
   const colFormat = headers.indexOf('format_lengkap') !== -1 ? headers.indexOf('format_lengkap') : 2;
-  const colTgl = headers.indexOf('tanggal_memo') !== -1 ? headers.indexOf('tanggal_memo') : 3;
   const colPerihal = headers.indexOf('perihal') !== -1 ? headers.indexOf('perihal') : 4;
   const colRef = headers.indexOf('id_kegiatan_ref') !== -1 ? headers.indexOf('id_kegiatan_ref') : 5;
   const colStatus = headers.indexOf('status') !== -1 ? headers.indexOf('status') : 6;
-  const colNominal = headers.indexOf('nominal') !== -1 ? headers.indexOf('nominal') : 7;
-  const colMak = headers.indexOf('MAK') !== -1 ? headers.indexOf('MAK') : (headers.indexOf('mak') !== -1 ? headers.indexOf('mak') : 8);
 
   // 1. Hitung nomor urut tertinggi di MASTER_MEMO saat ini
   let maxSeq = 0;
@@ -1569,7 +1683,7 @@ function upsertMemo(sheet, nomorMemo, info, returnDetailed) {
     targetNum = String(nextNum);
     memoStr = 'M.' + targetNum + '/INS/PPK/' + romanMonth + '/' + memoYear;
   } else if (lastRow >= 2) {
-    // Cek proteksi tabrakan memo: apakah targetNum sudah TERPAKAI oleh kegiatan LAIN?
+    // Cek proteksi tabrakan memo: apakah targetNum sudah TERPAKAI atau DIKUNCI oleh kegiatan LAIN?
     for (let i = 1; i < data.length; i++) {
       const row = data[i];
       const rowUrut = String(colUrut !== -1 ? row[colUrut] : row[1] || '').trim();
@@ -1587,9 +1701,9 @@ function upsertMemo(sheet, nomorMemo, info, returnDetailed) {
           rowFmt === reservedMemoLower
         );
         const ownedBySameId = (!isNewRecord && infoIdKgt && rowRef && rowRef.toLowerCase() === infoIdKgt.toLowerCase()) || isDraftReservationOwner;
-        const isEmptyUnusedSlot = !rowRef && rowStatus !== 'TERPAKAI' && !rowPerihal;
+        const isStatusUsed = rowStatus.indexOf('TERPAKAI') !== -1 || rowStatus.indexOf('DIKUNCI') !== -1;
+        const isEmptyUnusedSlot = !rowRef && !isStatusUsed && !rowPerihal;
         if (!ownedBySameId && !isEmptyUnusedSlot) {
-          // Tabrakan terdeteksi! Alokasikan nomor urut baru agar data user sebelumnya aman
           const nextNum = maxSeq > 0 ? maxSeq + 1 : 321;
           targetNum = String(nextNum);
           memoStr = 'M.' + targetNum + '/INS/PPK/' + romanMonth + '/' + memoYear;
@@ -1600,14 +1714,14 @@ function upsertMemo(sheet, nomorMemo, info, returnDetailed) {
     }
   }
 
-  // Ekstrak tahun anggaran
   let targetYear = memoYear;
   const yearMatch = memoStr.match(/\/(\d{4})$/);
   if (yearMatch) {
     targetYear = yearMatch[1];
   }
 
-  // 3. Cek apakah baris memo sudah ada di MASTER_MEMO
+  // 3. Cek apakah baris memo sudah ada di MASTER_MEMO dan bisa di-claim
+  let claimRowNum = -1;
   if (lastRow >= 2 && !reassigned) {
     for (let i = 1; i < data.length; i++) {
       const row = data[i];
@@ -1615,6 +1729,7 @@ function upsertMemo(sheet, nomorMemo, info, returnDetailed) {
       const rowFormat = String(colFormat !== -1 ? row[colFormat] : row[2] || '').trim().toLowerCase();
       const rowUrut = String(colUrut !== -1 ? row[colUrut] : row[1] || '').trim();
       const rowStatus = String(colStatus !== -1 ? row[colStatus] : row[6] || '').trim().toUpperCase();
+      const isStatusUsed = rowStatus.indexOf('TERPAKAI') !== -1 || rowStatus.indexOf('DIKUNCI') !== -1;
 
       const isMatchUrut = targetNum && rowUrut && rowUrut === targetNum;
       const isMatchOldOnEdit = !isNewRecord && oldNomorMemoLower && rowFormat === oldNomorMemoLower && (!rowRef || rowRef.toLowerCase() === infoIdKgt.toLowerCase());
@@ -1628,30 +1743,66 @@ function upsertMemo(sheet, nomorMemo, info, returnDetailed) {
         isMatchUrut
       );
 
-      // Saat isNewRecord, hanya boleh claim baris jika slot kosong belum terpakai ATAU merupakan reservasi milik draft aktif sendiri
       const canClaim = isNewRecord
-        ? ((isMatchUrut && !rowRef && rowStatus !== 'TERPAKAI') || isDraftReservationOwner)
+        ? ((isMatchUrut && !rowRef && !isStatusUsed) || isDraftReservationOwner)
         : (isMatchOwnedRef || isMatchOldOnEdit || (isMatchUrut && (!rowRef || rowRef.toLowerCase() === infoIdKgt.toLowerCase())));
 
       if (canClaim) {
-        const rowNum = i + 1;
-        if (colTahun !== -1) sheet.getRange(rowNum, colTahun + 1).setValue(targetYear);
-        if (colUrut !== -1) sheet.getRange(rowNum, colUrut + 1).setValue(Number(targetNum));
-        if (colFormat !== -1) sheet.getRange(rowNum, colFormat + 1).setValue(memoStr);
-        if (colTgl !== -1 && info.tanggal) sheet.getRange(rowNum, colTgl + 1).setValue(info.tanggal);
-        if (colPerihal !== -1 && info.perihal) sheet.getRange(rowNum, colPerihal + 1).setValue(info.perihal);
-        if (colRef !== -1 && infoIdKgt) sheet.getRange(rowNum, colRef + 1).setValue(infoIdKgt);
-        if (colStatus !== -1) sheet.getRange(rowNum, colStatus + 1).setValue('TERPAKAI');
-        if (colNominal !== -1 && info.nominal !== undefined && info.nominal !== null) {
-          sheet.getRange(rowNum, colNominal + 1).setValue(info.nominal);
-        }
-        if (colMak !== -1 && info.mak) sheet.getRange(rowNum, colMak + 1).setValue(info.mak);
-        return returnDetailed ? { memoStr: memoStr, reassigned: reassigned } : memoStr;
+        claimRowNum = i + 1;
+        break;
       }
     }
   }
 
-  // 4. Jika belum ada di MASTER_MEMO (atau dialokasikan nomor baru), tambahkan baris baru
+  return {
+    memoStr: memoStr,
+    reassigned: reassigned,
+    targetYear: targetYear,
+    targetNum: targetNum,
+    claimRowNum: claimRowNum,
+    info: info
+  };
+}
+
+function commitMemoAllocation(sheet, plan) {
+  if (!sheet || !plan) return '';
+  const memoStr = plan.memoStr || '';
+  const targetYear = plan.targetYear || '2026';
+  const targetNum = plan.targetNum || '';
+  const info = plan.info || {};
+  const infoIdKgt = String(info.idKegiatan || '').trim();
+  const statusToWrite = String(info.status || 'TERPAKAI').trim() || 'TERPAKAI';
+
+  const lastRow = sheet.getLastRow();
+  const data = lastRow >= 1 ? sheet.getDataRange().getValues() : [];
+  const headers = data[0] || DEFAULT_HEADERS.MEMO;
+
+  const colTahun = headers.indexOf('tahun_anggaran') !== -1 ? headers.indexOf('tahun_anggaran') : 0;
+  const colUrut = headers.indexOf('nomor_urut') !== -1 ? headers.indexOf('nomor_urut') : 1;
+  const colFormat = headers.indexOf('format_lengkap') !== -1 ? headers.indexOf('format_lengkap') : 2;
+  const colTgl = headers.indexOf('tanggal_memo') !== -1 ? headers.indexOf('tanggal_memo') : 3;
+  const colPerihal = headers.indexOf('perihal') !== -1 ? headers.indexOf('perihal') : 4;
+  const colRef = headers.indexOf('id_kegiatan_ref') !== -1 ? headers.indexOf('id_kegiatan_ref') : 5;
+  const colStatus = headers.indexOf('status') !== -1 ? headers.indexOf('status') : 6;
+  const colNominal = headers.indexOf('nominal') !== -1 ? headers.indexOf('nominal') : 7;
+  const colMak = headers.indexOf('MAK') !== -1 ? headers.indexOf('MAK') : (headers.indexOf('mak') !== -1 ? headers.indexOf('mak') : 8);
+
+  if (plan.claimRowNum > 1) {
+    const rowNum = plan.claimRowNum;
+    if (colTahun !== -1) sheet.getRange(rowNum, colTahun + 1).setValue(targetYear);
+    if (colUrut !== -1) sheet.getRange(rowNum, colUrut + 1).setValue(Number(targetNum));
+    if (colFormat !== -1) sheet.getRange(rowNum, colFormat + 1).setValue(memoStr);
+    if (colTgl !== -1 && info.tanggal) sheet.getRange(rowNum, colTgl + 1).setValue(info.tanggal);
+    if (colPerihal !== -1 && info.perihal) sheet.getRange(rowNum, colPerihal + 1).setValue(info.perihal);
+    if (colRef !== -1 && infoIdKgt) sheet.getRange(rowNum, colRef + 1).setValue(infoIdKgt);
+    if (colStatus !== -1) sheet.getRange(rowNum, colStatus + 1).setValue(statusToWrite);
+    if (colNominal !== -1 && info.nominal !== undefined && info.nominal !== null) {
+      sheet.getRange(rowNum, colNominal + 1).setValue(info.nominal);
+    }
+    if (colMak !== -1 && info.mak) sheet.getRange(rowNum, colMak + 1).setValue(info.mak);
+    return memoStr;
+  }
+
   const newRow = [
     targetYear,
     Number(targetNum),
@@ -1659,12 +1810,19 @@ function upsertMemo(sheet, nomorMemo, info, returnDetailed) {
     info.tanggal || '',
     info.perihal || '',
     infoIdKgt,
-    'TERPAKAI',
+    statusToWrite,
     info.nominal !== undefined && info.nominal !== null ? info.nominal : '',
     info.mak || ''
   ];
   sheet.appendRow(newRow);
-  return returnDetailed ? { memoStr: memoStr, reassigned: reassigned } : memoStr;
+  return memoStr;
+}
+
+function upsertMemo(sheet, nomorMemo, info, returnDetailed) {
+  if (!sheet) return returnDetailed ? { memoStr: '', reassigned: false } : '';
+  const plan = resolveMemoAllocation(sheet, nomorMemo, info);
+  commitMemoAllocation(sheet, plan);
+  return returnDetailed ? { memoStr: plan.memoStr, reassigned: plan.reassigned } : plan.memoStr;
 }
 
 /**

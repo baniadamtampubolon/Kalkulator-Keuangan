@@ -140,6 +140,7 @@ export async function executeGasRequest<T = unknown>(
 
   // 1. Coba lewat internal Next.js API Proxy di client browser
   if (typeof window !== "undefined") {
+    let shouldFallbackDirect = false;
     try {
       if (method === "GET") {
         const query = new URLSearchParams();
@@ -155,8 +156,18 @@ export async function executeGasRequest<T = unknown>(
           cache: "no-store",
         });
         if (res.ok) {
-          const json = (await res.json()) as GasApiResponse<T>;
-          return json;
+          return (await res.json()) as GasApiResponse<T>;
+        }
+        if (res.status === 404) {
+          shouldFallbackDirect = true;
+        } else {
+          const errJson = (await res.json().catch(() => null)) as GasApiResponse<T> | null;
+          return (
+            errJson || {
+              status: "error",
+              message: `Server proxy mengembalikan status HTTP ${res.status}.`,
+            }
+          );
         }
       } else {
         const res = await fetch("/api/gas", {
@@ -166,12 +177,37 @@ export async function executeGasRequest<T = unknown>(
           cache: "no-store",
         });
         if (res.ok) {
-          const json = (await res.json()) as GasApiResponse<T>;
-          return json;
+          return (await res.json()) as GasApiResponse<T>;
+        }
+        if (res.status === 404) {
+          shouldFallbackDirect = true;
+        } else {
+          const errJson = (await res.json().catch(() => null)) as GasApiResponse<T> | null;
+          return (
+            errJson || {
+              status: "error",
+              message: `Gagal menyimpan via proxy server (HTTP ${res.status}).`,
+            }
+          );
         }
       }
-    } catch {
-      // Fallback ke direct fetch jika proxy gagal
+    } catch (proxyErr) {
+      // Untuk GET yang idempotent boleh fallback ke direct fetch; untuk POST mutating hentikan agar tidak memicu double-write
+      if (method === "GET") {
+        shouldFallbackDirect = true;
+      } else if (!shouldFallbackDirect) {
+        const errMsg = proxyErr instanceof Error ? proxyErr.message : String(proxyErr);
+        return {
+          status: "error",
+          message: `Koneksi ke server proxy terputus saat mengirim data: ${errMsg}`,
+        };
+      }
+    }
+    if (!shouldFallbackDirect && window.location.protocol.startsWith("http")) {
+      return {
+        status: "error",
+        message: "Permintaan ke Google Apps Script tidak dapat diproses oleh proxy.",
+      };
     }
   }
 
@@ -847,8 +883,8 @@ function pesertaRowToParticipant(rawP: Record<string, unknown>, idx: number): Pa
       String(p["tiket_boarding_pass"] || "").toUpperCase() === "ADA"
         ? "ADA"
         : String(p["tiket_boarding_pass"] || "").toUpperCase() === "TIDAK"
-        ? "TIDAK"
-        : undefined,
+          ? "TIDAK"
+          : undefined,
     tiketDetailPergi,
     tiketDetailPulang,
     namaHotel: String(p["hotel_nama"] || p["Nama Penginapan"] || ""),
@@ -985,17 +1021,21 @@ export async function fetchKegiatanFromSheet(
       if (item.idKegiatan) localMap.set(item.idKegiatan, item);
     });
 
-    // Helper pencocokan cerdas antara kegiatan di cloud dan lokal (mencocokkan ID persis ATAU Nama Kegiatan)
+    // Helper pencocokan cerdas antara kegiatan di cloud dan lokal (utamakan ID persis; fallback nama hanya untuk migrasi ID legacy K-...)
     const findMatchingLocal = (cloudId: string, cloudNama: string, cloudTgl: string) => {
       // 1. Cocokkan ID persis
       if (cloudId && localMap.has(cloudId)) {
         return localMap.get(cloudId);
       }
 
-      // 2. Cocokkan Nama Kegiatan (agar format ID lama seperti K-080926-01-A otomatis bermigrasi ke KEG-2609-01-A)
+      // 2. Cocokkan Nama Kegiatan HANYA untuk migrasi format ID lama (K-ddmmyy-...), jangan menimpa sesama ID KEG-... yang berbeda
       const cleanNama = cloudNama.trim().toLowerCase();
       if (cleanNama) {
         const found = localList.find((l) => {
+          const isLegacyPair =
+            !cloudId.toUpperCase().startsWith("KEG-") ||
+            !String(l.idKegiatan || "").toUpperCase().startsWith("KEG-");
+          if (!isLegacyPair) return false;
           const lNama = String(l.namaKegiatan || "").trim().toLowerCase();
           const lTgl = cleanIsoDate(l.tanggalSpd);
           return lNama === cleanNama && (!cloudTgl || !lTgl || lTgl === cloudTgl);
@@ -1203,8 +1243,8 @@ export async function fetchKegiatanFromSheet(
         matchingPeserta.length > 0
           ? matchingPeserta.map((p, idx) => pesertaRowToParticipant(p, idx))
           : matchingRekap.length > 0
-          ? matchingRekap.map((r, idx) => rekapRowToParticipant(r, idx))
-          : [
+            ? matchingRekap.map((r, idx) => rekapRowToParticipant(r, idx))
+            : [
               {
                 id: "1",
                 kodeNama: "",
@@ -1322,19 +1362,19 @@ export async function fetchKegiatanFromSheet(
       const inferredSpjType: HeaderData["spjType"] =
         existingLocal?.header?.spjType ||
         (kotaTujuan === "Paket Meeting" ||
-        keteranganMemo.toLowerCase().includes("paket meeting") ||
-        namaKegiatan.toLowerCase().includes("fullboard") ||
-        namaKegiatan.toLowerCase().includes("paket meeting")
+          keteranganMemo.toLowerCase().includes("paket meeting") ||
+          namaKegiatan.toLowerCase().includes("fullboard") ||
+          namaKegiatan.toLowerCase().includes("paket meeting")
           ? "MEETING"
           : kotaTujuan === "Konsumsi" || keteranganMemo.toLowerCase().includes("konsumsi")
-          ? "KONSUMSI"
-          : kotaTujuan === "Semkit & ATK" || keteranganMemo.toLowerCase().includes("atk")
-          ? "ATK"
-          : kotaTujuan === "Sewa Mobil" || keteranganMemo.toLowerCase().includes("sewa kendaraan")
-          ? "SEWA"
-          : kotaTujuan === "Diklat" || keteranganMemo.toLowerCase().includes("diklat")
-          ? "DIKLAT"
-          : "PERDIN");
+            ? "KONSUMSI"
+            : kotaTujuan === "Semkit & ATK" || keteranganMemo.toLowerCase().includes("atk")
+              ? "ATK"
+              : kotaTujuan === "Sewa Mobil" || keteranganMemo.toLowerCase().includes("sewa kendaraan")
+                ? "SEWA"
+                : kotaTujuan === "Diklat" || keteranganMemo.toLowerCase().includes("diklat")
+                  ? "DIKLAT"
+                  : "PERDIN");
 
       // Reconstruct HeaderData
       const reconstructedHeader: HeaderData = {
@@ -1439,15 +1479,12 @@ export async function fetchKegiatanFromSheet(
     });
 
     // parsedList adalah daftar kegiatan resmi dari Google Spreadsheet yang sudah menyerap detail lokal.
-    // Jika ada kegiatan lokal yang benar-benar baru dan belum pernah disinkronkan ke cloud:
-    const cloudNames = new Set(parsedList.map((p) => String(p.namaKegiatan || "").trim().toLowerCase()));
-    const cloudIds = new Set(parsedList.map((p) => String(p.idKegiatan || "").trim()));
+    // Pertahankan draft/kegiatan lokal yang belum tersinkron ke cloud berdasarkan idKegiatan (jangan pernah buang hanya karena judul sama).
+    const cloudIds = new Set(parsedList.map((p) => String(p.idKegiatan || "").trim().toLowerCase()));
 
     const trulyNewLocalDrafts = localList.filter((l) => {
-      const lId = String(l.idKegiatan || "").trim();
-      const lNama = String(l.namaKegiatan || "").trim().toLowerCase();
-      if (cloudIds.has(lId)) return false;
-      if (cloudNames.has(lNama)) return false;
+      const lId = String(l.idKegiatan || "").trim().toLowerCase();
+      if (lId && cloudIds.has(lId)) return false;
       return true;
     });
 
@@ -1593,8 +1630,8 @@ export async function savePerdinToGoogleSheet(
     jumlahPeserta: isSkTim
       ? header.skTimMembers?.length || validParticipants.length
       : isPengadaan
-      ? header.pengadaanItems?.length || validParticipants.length
-      : validParticipants.length,
+        ? header.pengadaanItems?.length || validParticipants.length
+        : validParticipants.length,
     grandTotal,
     header: {
       ...header,
@@ -1621,12 +1658,12 @@ export async function savePerdinToGoogleSheet(
     !isNewRecord && options?.prevGrandTotal !== undefined
       ? Number(options.prevGrandTotal) || 0
       : !isNewRecord && typeof window !== "undefined"
-      ? Number(
+        ? Number(
           getSavedKegiatanList().find(
             (k) => k.idKegiatan === (oldIdKegiatan || idKegiatan)
           )?.grandTotal
         ) || 0
-      : 0;
+        : 0;
 
   const isAnggaranCloudSeeded =
     typeof window !== "undefined" &&
@@ -1645,10 +1682,10 @@ export async function savePerdinToGoogleSheet(
     anggaranPeriode: initialAnggaranSeed ? initialAnggaranSeed.meta.periode : undefined,
     pengadaan: isPengadaan
       ? {
-          items: effectivePengadaanItems,
-          tax: header.pengadaanTax || null,
-          calc: pengadaanCalc,
-        }
+        items: effectivePengadaanItems,
+        tax: header.pengadaanTax || null,
+        calc: pengadaanCalc,
+      }
       : undefined,
     header: {
       spjType,
@@ -1808,7 +1845,8 @@ export async function savePerdinToGoogleSheet(
   const persistLocalBackup = (
     finalId: string,
     finalMemo: string,
-    finalSpdNumbers?: string[]
+    finalSpdNumbers?: string[],
+    markMemoUsed = true
   ) => {
     if (typeof window === "undefined") return;
     try {
@@ -1825,8 +1863,8 @@ export async function savePerdinToGoogleSheet(
         })
       );
 
-      // Jika nomor memo diisi, simpan / perbarui statusnya di cache Master Memo lokal & Custom Memo bersama
-      if (finalMemo) {
+      // Jika simpan ke Cloud sukses & nomor memo diisi, perbarui statusnya ke TERPAKAI di Master Memo lokal (selalu gunakan Perihal Memo, bukan uraian)
+      if (markMemoUsed && finalMemo) {
         const memoNumMatch = finalMemo.match(/\bM\.?(\d+)/i) || finalMemo.match(/(\d+)/);
         const numStr = memoNumMatch ? memoNumMatch[1] : "";
         const memoRomanMonth = getMonthRoman(header.tanggalMemo) || "XI";
@@ -1835,17 +1873,14 @@ export async function savePerdinToGoogleSheet(
           tahun_anggaran: memoYear,
           nomor_urut: numStr,
           format_lengkap: finalMemo,
-          tanggal_memo: header.tanggalMemo || "",
-          perihal:
-            (header.keteranganKegiatan && header.keteranganKegiatan.trim()) ||
-            header.keteranganMemo ||
-            "Perjalanan Dinas",
+          tanggal_memo: cleanTglMemo,
+          perihal: memoPerihalVal,
           id_kegiatan_ref: finalId,
           status: "TERPAKAI",
           nominal: grandTotal,
           MAK: header.nomorMak || "524111",
           noMemo: finalMemo,
-          tanggal: header.tanggalMemo || "",
+          tanggal: cleanTglMemo,
           mak: header.nomorMak || "524111",
           bulanRomawi: memoRomanMonth,
         };
@@ -1925,9 +1960,9 @@ export async function savePerdinToGoogleSheet(
         : undefined;
       const wasAutoReassigned = Boolean(
         jsonObj.wasAutoReassigned ||
-          jsonDataObj?.wasAutoReassigned ||
-          (serverIdKegiatan && serverIdKegiatan !== idKegiatan) ||
-          (serverNomorMemo && header.nomorMemo && serverNomorMemo !== header.nomorMemo)
+        jsonDataObj?.wasAutoReassigned ||
+        (serverIdKegiatan && serverIdKegiatan !== idKegiatan) ||
+        (serverNomorMemo && header.nomorMemo && serverNomorMemo !== header.nomorMemo)
       );
 
       persistLocalBackup(serverIdKegiatan, serverNomorMemo, serverSpdNumbers);
@@ -1937,8 +1972,8 @@ export async function savePerdinToGoogleSheet(
         typeof jsonObj.anggaranPeriode === "string"
           ? jsonObj.anggaranPeriode
           : typeof jsonDataObj?.anggaranPeriode === "string"
-          ? jsonDataObj.anggaranPeriode
-          : undefined;
+            ? jsonDataObj.anggaranPeriode
+            : undefined;
       if (Array.isArray(cloudAnggaranRows) && cloudAnggaranRows.length > 0) {
         applyCloudAnggaranRows(cloudAnggaranRows as AnggaranRow[], cloudAnggaranPeriode);
       } else {
@@ -1968,11 +2003,11 @@ export async function savePerdinToGoogleSheet(
         wasAutoReassigned,
       };
     } else {
-      persistLocalBackup(idKegiatan, header.nomorMemo || "");
+      persistLocalBackup(idKegiatan, header.nomorMemo || "", undefined, false);
       return { success: false, message: json.message || "Terjadi kesalahan saat menyimpan ke spreadsheet." };
     }
   } catch (err: unknown) {
-    persistLocalBackup(idKegiatan, header.nomorMemo || "");
+    persistLocalBackup(idKegiatan, header.nomorMemo || "", undefined, false);
     const errMsg = err instanceof Error ? err.message : String(err);
     return {
       success: false,
@@ -2164,7 +2199,7 @@ export async function reserveMemoInGoogleSheet(params: {
         tanggal_memo: cleanTglMemo,
         perihal: params.perihal || "Permintaan Pembayaran Langsung (LS) Perjalanan Dinas",
         id_kegiatan_ref: finalId,
-        status: "TERPAKAI",
+        status: "DIKUNCI (DRAFT)",
         nominal: params.nominal || 0,
         MAK: params.mak || "524111",
         noMemo: finalMemo,
@@ -2268,6 +2303,93 @@ export async function reserveMemoInGoogleSheet(params: {
       assignedNomorMemo: params.nomorMemo,
       assignedIdKegiatan: params.idKegiatan,
       message: `Gagal terhubung ke Cloud saat mengunci nomor memorandum: ${errMsg}`,
+    };
+  }
+}
+
+/**
+ * Perbarui metadata sebaris memorandum di MASTER_MEMO Google Spreadsheet (dipakai dari modal edit Daftar Memorandum)
+ */
+export async function updateMemoInGoogleSheet(params: {
+  oldNomorMemo?: string;
+  nomorMemo: string;
+  nomorUrut: string | number;
+  tahunAnggaran?: string | number;
+  tanggalMemo: string;
+  perihal: string;
+  idKegiatanRef: string;
+  status: string;
+  nominal?: number | string;
+  mak?: string;
+  customUrl?: string;
+}): Promise<{ success: boolean; message: string; memoList?: NomorMemo[] }> {
+  const url = params.customUrl || getGasApiUrl();
+  const cleanTglMemo = params.tanggalMemo ? cleanIsoDate(params.tanggalMemo) : "";
+  const numericNominal =
+    params.nominal !== undefined && params.nominal !== null && params.nominal !== ""
+      ? Number(String(params.nominal).replace(/\D/g, "")) || 0
+      : "";
+
+  if (!url) {
+    return {
+      success: false,
+      message: "URL Google Apps Script belum diset; perubahan hanya tersimpan secara lokal.",
+    };
+  }
+
+  try {
+    const json = await executeGasRequest<unknown>(
+      "POST",
+      {
+        action: "UPDATE_MEMO",
+        oldNomorMemo: params.oldNomorMemo || "",
+        nomorMemo: params.nomorMemo,
+        nomorUrut: String(params.nomorUrut || ""),
+        tahunAnggaran: Number(params.tahunAnggaran) || 2026,
+        tanggalMemo: cleanTglMemo,
+        perihal: params.perihal || "",
+        idKegiatanRef: params.idKegiatanRef || "",
+        status: params.status || "TERPAKAI",
+        nominal: numericNominal,
+        mak: params.mak || "",
+      },
+      url
+    );
+
+    const jsonObj = json as unknown as Record<string, unknown>;
+    if (json.status === "success") {
+      const rawServerMemos = Array.isArray(jsonObj.memo)
+        ? (jsonObj.memo as Array<Record<string, unknown>>).map(cleanObjectKeys)
+        : undefined;
+      const normalizedServerMemos = rawServerMemos ? normalizeMemoRows(rawServerMemos) : undefined;
+
+      if (normalizedServerMemos && typeof window !== "undefined") {
+        try {
+          const rawCache = localStorage.getItem(STORAGE_KEY_MASTER_CACHE);
+          const cached: MasterSyncData = rawCache ? JSON.parse(rawCache) : {};
+          cached.memo = normalizedServerMemos;
+          localStorage.setItem(STORAGE_KEY_MASTER_CACHE, JSON.stringify(cached));
+        } catch {
+          // ignore
+        }
+      }
+
+      return {
+        success: true,
+        message: json.message || `Data memorandum ${params.nomorMemo} berhasil diperbarui di Cloud.`,
+        memoList: normalizedServerMemos,
+      };
+    }
+
+    return {
+      success: false,
+      message: json.message || "Gagal memperbarui data memorandum di Cloud.",
+    };
+  } catch (err: unknown) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    return {
+      success: false,
+      message: `Gagal terhubung ke Cloud saat memperbarui memorandum: ${errMsg}`,
     };
   }
 }
@@ -2441,8 +2563,8 @@ export async function fetchAnggaranFromSheet(
       const rows = Array.isArray(jsonObj.rows)
         ? (jsonObj.rows as AnggaranRow[])
         : Array.isArray(json.data)
-        ? (json.data as AnggaranRow[])
-        : [];
+          ? (json.data as AnggaranRow[])
+          : [];
       const periode =
         typeof jsonObj.periode === "string" && jsonObj.periode.trim() !== ""
           ? jsonObj.periode.trim()

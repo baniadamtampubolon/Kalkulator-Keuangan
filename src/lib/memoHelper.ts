@@ -5,7 +5,65 @@
 
 import { NomorMemo, SavedKegiatan } from "./types";
 import { getSavedKegiatanList } from "./kegiatanHelper";
+import { getSpjTypeMeta, isSkTimHeader, SK_TIM_DEFAULT_PERIHAL } from "./pengadaanHelper";
+import { OPSI_PERIHAL_MEMORANDUM } from "@/data/mak_akun";
 import * as XLSX from "xlsx";
+
+/**
+ * Mengecek apakah status memo menandakan nomor sudah dikunci sementara oleh draft (belum masuk DB_KEGIATAN).
+ */
+export function isMemoStatusLockedDraft(status?: string): boolean {
+  return String(status || "").trim().toUpperCase().includes("DIKUNCI");
+}
+
+/**
+ * Mengecek apakah sebuah entri nomor memo berstatus terpakai atau dikunci.
+ */
+export function isMemoEntryUsed(
+  m: Partial<
+    Pick<NomorMemo, "status" | "id_kegiatan_ref" | "perihal" | "tanggal_memo" | "noMemo" | "tanggal">
+  >
+): boolean {
+  const statusUpper = String(m.status || "").trim().toUpperCase();
+  return Boolean(
+    statusUpper.includes("TERPAKAI") ||
+      statusUpper.includes("DIKUNCI") ||
+      (m.id_kegiatan_ref && String(m.id_kegiatan_ref).trim().length > 0) ||
+      (m.perihal && String(m.perihal).trim().length > 0) ||
+      (m.tanggal_memo && String(m.tanggal_memo).trim().length > 0) ||
+      (m.noMemo && m.tanggal)
+  );
+}
+
+/**
+ * Membedakan apakah teks di kolom `perihal` MASTER_MEMO benar-benar Perihal Memorandum
+ * atau terlanjur terisi Uraian Kegiatan (bug lama sebelum perihal & uraian dipisahkan).
+ */
+export function classifyMemoPerihalForForm(rawPerihal?: string): {
+  perihalMemo: string;
+  legacyUraianKegiatan: string;
+} {
+  const text = String(rawPerihal || "").trim();
+  if (!text || text === "-") {
+    return { perihalMemo: "", legacyUraianKegiatan: "" };
+  }
+
+  const lower = text.toLowerCase();
+  const isOfficialOption = OPSI_PERIHAL_MEMORANDUM.some(
+    (opt) => opt.toLowerCase() === lower
+  );
+  const looksLikePerihal =
+    isOfficialOption ||
+    lower.startsWith("permintaan pembayaran") ||
+    lower.startsWith("permohonan dana") ||
+    lower.startsWith("permohonan pembayaran");
+
+  if (looksLikePerihal) {
+    return { perihalMemo: text, legacyUraianKegiatan: "" };
+  }
+
+  return { perihalMemo: "", legacyUraianKegiatan: text };
+}
 
 export const STORAGE_KEY_CUSTOM_MEMOS = "perdin_custom_memo_entries";
 export const STORAGE_KEY_DELETED_MEMOS = "perdin_deleted_memo_keys";
@@ -213,18 +271,23 @@ export function mergeAndSortMemoList(baseList: NomorMemo[], customList?: NomorMe
     registerEntry(c);
   }
 
-  // 2. Pastikan seluruh nomor memo dari 5 modul SPJ di Daftar Kegiatan ikut terdaftar bersama
+  // 2. Pastikan seluruh nomor memo dari seluruh modul SPJ di Daftar Kegiatan ikut terdaftar bersama
   for (const k of savedKegiatan) {
     const memoNo = (k.header?.nomorMemo || "").trim();
     if (!memoNo || memoNo.toLowerCase().includes("xxx")) continue;
     const seq = extractMemoSeqNumber(memoNo);
     if (seq <= 0) continue;
+    const fallbackPerihal = isSkTimHeader(k.header)
+      ? SK_TIM_DEFAULT_PERIHAL
+      : k.header?.spjType && k.header.spjType !== "PERDIN"
+      ? getSpjTypeMeta(k.header.spjType).defaultPerihalMemo
+      : "Permintaan Pembayaran Langsung (LS) Perjalanan Dinas";
     registerEntry({
       tahun_anggaran: 2026,
       nomor_urut: String(seq),
       format_lengkap: memoNo,
       tanggal_memo: k.header?.tanggalMemo || k.tanggalSpd || "",
-      perihal: k.header?.keteranganMemo || k.namaKegiatan || "",
+      perihal: (k.header?.keteranganMemo || "").trim() || fallbackPerihal,
       id_kegiatan_ref: k.idKegiatan,
       status: "TERPAKAI",
       nominal: k.grandTotal || 0,
@@ -336,13 +399,7 @@ export function getMemoAssignStatus(params: {
 
   for (const m of memoList || []) {
     const numVal = extractMemoSeqNumber(m);
-    const isUsed = Boolean(
-      (m.status && String(m.status).trim().toUpperCase().includes("TERPAKAI")) ||
-        (m.id_kegiatan_ref && String(m.id_kegiatan_ref).trim().length > 0) ||
-        (m.perihal && String(m.perihal).trim().length > 0) ||
-        (m.tanggal_memo && String(m.tanggal_memo).trim().length > 0) ||
-        (m.noMemo && m.tanggal)
-    );
+    const isUsed = isMemoEntryUsed(m);
     if (isUsed && numVal > maxNum) {
       maxNum = numVal;
       lastUsedMemoStr =
@@ -363,8 +420,10 @@ export function getMemoAssignStatus(params: {
     );
     if (match) {
       const ref = String(match.id_kegiatan_ref || "").trim();
+      const statusUpper = String(match.status || "").toUpperCase();
       const isUsed =
-        String(match.status || "").toUpperCase().includes("TERPAKAI") ||
+        statusUpper.includes("TERPAKAI") ||
+        statusUpper.includes("DIKUNCI") ||
         Boolean(ref) ||
         Boolean(match.perihal && String(match.perihal).trim() !== "");
       const ownedBySelf =

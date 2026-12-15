@@ -46,7 +46,7 @@ import {
 } from "@/lib/googleSheetsService";
 import { getDefaultAnggaranData } from "@/lib/anggaranHelper";
 import { saveOrUpdateRekapLocal } from "@/lib/rekapHelper";
-import { mergeAndSortMemoList } from "@/lib/memoHelper";
+import { classifyMemoPerihalForForm, mergeAndSortMemoList } from "@/lib/memoHelper";
 import {
   generateIdKegiatan,
   saveKegiatanRecord,
@@ -229,6 +229,7 @@ export default function Home() {
   const [editingOriginalId, setEditingOriginalId] = useState<string | null>(null);
   const [editingOriginalTitle, setEditingOriginalTitle] = useState<string | null>(null);
   const [editingOriginalMemo, setEditingOriginalMemo] = useState<string | null>(null);
+  const [cloudSyncedBatchId, setCloudSyncedBatchId] = useState<string | null>(null);
 
   // Participant Rows State (Clean initial empty row dengan nomor SPD berlanjut dari database)
   const [rows, setRows] = useState<ParticipantRow[]>(() => {
@@ -370,9 +371,13 @@ export default function Home() {
             const memoCollides =
               Boolean(memoUrut) &&
               pool.some(
-                (m) =>
-                  String(m.nomor_urut || m.nomor || "").trim() === memoUrut &&
-                  (String(m.status || "").toUpperCase() === "TERPAKAI" || Boolean(m.id_kegiatan_ref))
+                (m) => {
+                  const s = String(m.status || "").toUpperCase();
+                  return (
+                    String(m.nomor_urut || m.nomor || "").trim() === memoUrut &&
+                    (s.includes("TERPAKAI") || s.includes("DIKUNCI") || Boolean(m.id_kegiatan_ref))
+                  );
+                }
               );
 
             if (isBlankTitle || !memoStr || memoStr.toLowerCase().includes("xxx") || memoCollides) {
@@ -664,7 +669,6 @@ export default function Home() {
         : rows.reduce((acc, r) => acc + (r.totalJumlah || 0), 0);
 
       const perihalText =
-        (header.keteranganKegiatan && header.keteranganKegiatan.trim()) ||
         (header.keteranganMemo && header.keteranganMemo.trim()) ||
         (isSkTimHeader(header) ? SK_TIM_DEFAULT_PERIHAL : spjMetaNow.defaultPerihalMemo) ||
         "Permintaan Pembayaran Langsung (LS) Perjalanan Dinas";
@@ -807,6 +811,7 @@ export default function Home() {
     setEditingOriginalId(kegiatan.idKegiatan);
     setEditingOriginalTitle(kegiatan.namaKegiatan || kegiatan.header?.keteranganKegiatan || null);
     setEditingOriginalMemo(kegiatan.header?.nomorMemo || null);
+    setCloudSyncedBatchId(kegiatan.idKegiatan);
     setSavedBatchId(kegiatan.idKegiatan);
     setSavedSnapshot(JSON.stringify({ header: normalizedHeader, rows: kegiatan.rows }));
     setIsCloudSynced(true);
@@ -896,6 +901,7 @@ export default function Home() {
     setEditingOriginalId(null);
     setEditingOriginalTitle(null);
     setEditingOriginalMemo(null);
+    setCloudSyncedBatchId(null);
     setPendingNewSpjType(null);
     setSaveFeedback(null);
     setMemoReserveFeedback(null);
@@ -1178,9 +1184,10 @@ export default function Home() {
         };
 
         const oldBatchId = editingOriginalId || savedBatchId || undefined;
+        const oldCloudBatchId = cloudSyncedBatchId || undefined;
         const oldNama = editingOriginalTitle || undefined;
         const oldMemo = editingOriginalMemo || undefined;
-        const isUpdate = Boolean(oldBatchId);
+        const isUpdate = Boolean(oldCloudBatchId);
         const prevGrandTotalForAnggaran = oldBatchId
           ? Number(
               getSavedKegiatanList().find((k) => k.idKegiatan === oldBatchId)
@@ -1227,12 +1234,12 @@ export default function Home() {
         setSavedBatchId(idKegiatan);
         setSavedSnapshot(JSON.stringify({ header: updatedHeader, rows }));
 
-        const isNewRecord = !oldBatchId;
+        const isNewRecord = !oldCloudBatchId;
         const sheetRes = await savePerdinToGoogleSheet(
           updatedHeader,
           [syntheticRow],
           undefined,
-          oldBatchId,
+          oldCloudBatchId,
           {
             activeCols,
             activeUh,
@@ -1251,7 +1258,7 @@ export default function Home() {
           idKegiatan: finalServerId,
           noKegiatanUrut: idNumMatch ? idNumMatch[1] : updatedHeader.noKegiatanUrut,
           nomorMemo: finalServerMemo,
-          reservedMemo: finalServerMemo,
+          reservedMemo: sheetRes.success ? finalServerMemo : updatedHeader.reservedMemo,
         };
 
         if (sheetRes.success && (finalServerId !== idKegiatan || finalServerMemo !== updatedHeader.nomorMemo)) {
@@ -1259,11 +1266,13 @@ export default function Home() {
             {
               idKegiatan: finalServerId,
               kategori: "A",
-              namaKegiatan: finalHeader.keteranganKegiatan || spjMeta.label,
+              namaKegiatan:
+                finalHeader.keteranganKegiatan ||
+                (isSkTim ? "SPJ Honorarium SK Tim" : spjMeta.label),
               tanggalSpd: today,
-              kotaTujuan: spjMeta.shortLabel,
+              kotaTujuan: isSkTim ? "SK Tim" : spjMeta.shortLabel,
               provinsiTujuan: "DKI JAKARTA",
-              jumlahPeserta: items.length,
+              jumlahPeserta: isSkTim ? skTimMembers.length : items.length,
               grandTotal: calc.subTotalBruto,
               header: finalHeader,
               rows: [syntheticRow],
@@ -1278,7 +1287,7 @@ export default function Home() {
           setTotalKegiatanCount(getSavedKegiatanList().length);
         }
 
-        cloudSyncRuntime.isEditingExisting = true;
+        cloudSyncRuntime.isEditingExisting = Boolean(sheetRes.success || oldCloudBatchId);
         setHeader(finalHeader);
         setEditingOriginalId(finalServerId);
         setEditingOriginalTitle(finalHeader.keteranganKegiatan || null);
@@ -1290,6 +1299,7 @@ export default function Home() {
         setMemoList((prev) => mergeAndSortMemoList(prev));
 
         if (sheetRes.success) {
+          setCloudSyncedBatchId(finalServerId);
           void syncCloudState({ force: true, syncFreshDraftIds: false });
           setIsCloudSynced(true);
           setLastCloudSyncTime(
@@ -1306,20 +1316,19 @@ export default function Home() {
             type: "success",
             text:
               (isUpdate
-                ? `Data ${spjMeta.label} berhasil diperbarui di ${targetRekapSheetName} & MASTER_MEMO (Database Cloud)!`
-                : `Data ${spjMeta.label} berhasil disimpan ke ${targetRekapSheetName} & MASTER_MEMO (Database Cloud)!`) +
+                ? `Data ${isSkTim ? "SPJ Honorarium SK Tim" : spjMeta.label} berhasil diperbarui di ${targetRekapSheetName} & MASTER_MEMO (Database Cloud)!`
+                : `Data ${isSkTim ? "SPJ Honorarium SK Tim" : spjMeta.label} berhasil disimpan ke ${targetRekapSheetName} & MASTER_MEMO (Database Cloud)!`) +
               reassignNote,
           });
+          setIsCompletionModalOpen(true);
         } else {
           setIsCloudSynced(false);
           setLastCloudSyncTime(null);
           setSaveFeedback({
-            type: "info",
-            text: `Data ${spjMeta.label} tersimpan di Daftar Kegiatan lokal, tetapi belum tersinkron ke Cloud. (${sheetRes.message})`,
+            type: "error",
+            text: `Gagal menyimpan ke Database Cloud (${sheetRes.message}). Data baru tersimpan di perangkat ini—silakan klik "Kirim Ulang ke Cloud" agar masuk ke Daftar Kegiatan & MASTER_MEMO.`,
           });
         }
-
-        setIsCompletionModalOpen(true);
       } catch (err: unknown) {
         const errMsg = err instanceof Error ? err.message : String(err);
         setSaveFeedback({
@@ -1428,7 +1437,7 @@ export default function Home() {
       }
 
       // 2. Simpan / perbarui ke Rekap Perdin lokal terlebih dahulu (instan)
-      const { isUpdate } = saveOrUpdateRekapLocal(
+      saveOrUpdateRekapLocal(
         updatedHeader,
         validRows,
         idKegiatan,
@@ -1443,12 +1452,14 @@ export default function Home() {
       setSavedSnapshot(JSON.stringify({ header: updatedHeader, rows: validRows }));
 
       // 3. Kirim data transaksi dan baris rekap ke Google Spreadsheet Cloud
-      const isNewRecord = !oldBatchId;
+      const oldCloudBatchId = cloudSyncedBatchId || undefined;
+      const isCloudUpdate = Boolean(oldCloudBatchId);
+      const isNewRecord = !oldCloudBatchId;
       const sheetRes = await savePerdinToGoogleSheet(
         updatedHeader,
         validRows,
         undefined,
-        oldBatchId,
+        oldCloudBatchId,
         {
           activeCols,
           activeUh,
@@ -1467,7 +1478,7 @@ export default function Home() {
         idKegiatan: finalServerId,
         noKegiatanUrut: idNumMatch ? idNumMatch[1] : updatedHeader.noKegiatanUrut,
         nomorMemo: finalServerMemo,
-        reservedMemo: finalServerMemo,
+        reservedMemo: sheetRes.success ? finalServerMemo : updatedHeader.reservedMemo,
       };
       const serverSpdArr = sheetRes.assignedSpdNumbers;
       const validIdsSet = new Set(validRows.map((v) => v.id));
@@ -1524,7 +1535,7 @@ export default function Home() {
         setTotalKegiatanCount(getSavedKegiatanList().length);
       }
 
-      cloudSyncRuntime.isEditingExisting = true;
+      cloudSyncRuntime.isEditingExisting = Boolean(sheetRes.success || oldCloudBatchId);
       setHeader(finalHeader);
       setRows(finalRows);
       setEditingOriginalId(finalServerId);
@@ -1536,6 +1547,7 @@ export default function Home() {
       setMemoList((prev) => mergeAndSortMemoList(prev));
 
       if (sheetRes.success) {
+        setCloudSyncedBatchId(finalServerId);
         void syncCloudState({ force: true, syncFreshDraftIds: false });
         setIsCloudSynced(true);
         setLastCloudSyncTime(
@@ -1551,22 +1563,21 @@ export default function Home() {
         setSaveFeedback({
           type: "success",
           text:
-            (isUpdate
+            (isCloudUpdate
               ? "Data SPJ berhasil diperbarui di Rekap Perdin & tersinkron ke Google Spreadsheet!"
               : "Data SPJ berhasil disimpan ke Rekap Perdin & tersinkron ke Google Spreadsheet!") +
             reassignNote,
         });
+        // Tampilkan Milestone Modal SPJ Selesai & Berhasil Disimpan ke Cloud
+        setIsCompletionModalOpen(true);
       } else {
         setIsCloudSynced(false);
         setLastCloudSyncTime(null);
         setSaveFeedback({
-          type: "info",
-          text: `Data tersimpan di Rekap Perdin & Daftar Kegiatan lokal. (${sheetRes.message})`,
+          type: "error",
+          text: `Gagal mengirim ke Database Cloud (${sheetRes.message}). Data baru tersimpan di perangkat ini—silakan klik "Kirim Ulang ke Cloud" agar masuk ke Daftar Kegiatan & MASTER_MEMO.`,
         });
       }
-
-      // Tampilkan Milestone Modal SPJ Selesai & Berhasil Disimpan
-      setIsCompletionModalOpen(true);
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
       setSaveFeedback({
@@ -1928,12 +1939,41 @@ export default function Home() {
           {activeTab === "daftar-memo" && (
             <DaftarMemorandumTab
               memoList={memoList}
-              onSelectMemo={(memoNumber, memoPerihal) => {
-                setHeader((prev) => ({
-                  ...prev,
-                  nomorMemo: memoNumber,
-                  keteranganMemo: memoPerihal || prev.keteranganMemo,
-                }));
+              onSelectMemo={(memoNumber, memoPerihal, memoMeta) => {
+                const { perihalMemo, legacyUraianKegiatan } =
+                  classifyMemoPerihalForForm(memoPerihal);
+                setHeader((prev) => {
+                  const reclaimedId =
+                    memoMeta?.isOrphanUsed && memoMeta?.idKegiatanRef
+                      ? memoMeta.idKegiatanRef
+                      : prev.idKegiatan;
+                  const idNumMatch = reclaimedId?.match(/^KEG-\d{4}-(\d+)-/);
+                  const isoTgl =
+                    memoMeta?.tanggalMemo && /^\d{4}-\d{2}-\d{2}/.test(memoMeta.tanggalMemo)
+                      ? memoMeta.tanggalMemo.slice(0, 10)
+                      : prev.tanggalMemo;
+                  return {
+                    ...prev,
+                    idKegiatan: reclaimedId,
+                    noKegiatanUrut: idNumMatch ? idNumMatch[1] : prev.noKegiatanUrut,
+                    nomorMemo: memoNumber,
+                    reservedMemo: memoMeta?.isOrphanUsed ? memoNumber : prev.reservedMemo,
+                    tanggalMemo: isoTgl,
+                    keteranganMemo: perihalMemo || prev.keteranganMemo,
+                    keteranganKegiatan:
+                      !prev.keteranganKegiatan.trim() && legacyUraianKegiatan
+                        ? legacyUraianKegiatan
+                        : prev.keteranganKegiatan,
+                  };
+                });
+                if (memoMeta?.isOrphanUsed) {
+                  cloudSyncRuntime.isEditingExisting = false;
+                  setCloudSyncedBatchId(null);
+                  setSaveFeedback({
+                    type: "info",
+                    text: `Melanjutkan berkas untuk nomor memo ${memoNumber}. Lengkapi uraian & peserta lalu klik "Simpan ke Cloud" agar tercatat di Daftar Kegiatan.`,
+                  });
+                }
                 setActiveTab("input");
               }}
               onLoadKegiatan={handleEditKegiatan}

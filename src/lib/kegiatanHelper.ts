@@ -234,16 +234,13 @@ export function saveKegiatanRecord(
   const existingIdx = currentList.findIndex(
     (k) =>
       k.idKegiatan === kegiatan.idKegiatan ||
-      (oldIdKegiatan && k.idKegiatan === oldIdKegiatan) ||
-      (kegiatan.header?.nomorMemo && k.header?.nomorMemo && k.header.nomorMemo === kegiatan.header.nomorMemo) ||
-      (oldNomorMemo && k.header?.nomorMemo && k.header.nomorMemo === oldNomorMemo) ||
-      (oldNamaKegiatan &&
-        k.namaKegiatan &&
-        k.namaKegiatan.trim().toLowerCase() === oldNamaKegiatan.trim().toLowerCase()) ||
-      (kegiatan.namaKegiatan &&
-        k.namaKegiatan &&
-        k.namaKegiatan.trim().toLowerCase() === kegiatan.namaKegiatan.trim().toLowerCase() &&
-        k.tanggalSpd === kegiatan.tanggalSpd)
+      Boolean(oldIdKegiatan && k.idKegiatan === oldIdKegiatan) ||
+      Boolean(
+        oldIdKegiatan &&
+          oldNomorMemo &&
+          k.header?.nomorMemo &&
+          k.header.nomorMemo.trim().toLowerCase() === oldNomorMemo.trim().toLowerCase()
+      )
   );
 
   let updatedList: SavedKegiatan[];
