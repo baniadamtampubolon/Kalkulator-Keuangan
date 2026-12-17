@@ -14,6 +14,10 @@ import {
   formatSpdNumber,
   sequenceSpdNumbers,
 } from "@/lib/spdHelper";
+import {
+  getPrimarySppdParticipant,
+  shouldRecommendLampiranSppd,
+} from "@/lib/lampiranSppdHelper";
 import { ModalTiket, ModalHotel, ModalRiil, ModalSpjExtra } from "./Modals";
 import { CurrencyInput } from "./CurrencyInput";
 import { EmployeeSearchSelect } from "./EmployeeSearchSelect";
@@ -28,10 +32,12 @@ import {
   Zap,
   Copy,
   CloudUpload,
+  Check,
   CheckCircle2,
   RefreshCw,
   AlertCircle,
   AlertTriangle,
+  ArrowRight,
   X,
   ArrowDownNarrowWide,
   ListOrdered,
@@ -46,6 +52,8 @@ interface ParticipantGridProps {
   activeUh: Record<ActiveUhKey, boolean>;
   provinsiTujuan: string;
   header: HeaderData;
+  setHeader?: React.Dispatch<React.SetStateAction<HeaderData>>;
+  onOpenLampiranSppd?: () => void;
   isSaved?: boolean;
   hasChanges?: boolean;
   isSaving?: boolean;
@@ -66,6 +74,8 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
   activeUh,
   provinsiTujuan,
   header,
+  setHeader,
+  onOpenLampiranSppd,
   isSaved = false,
   hasChanges = false,
   isSaving = false,
@@ -411,6 +421,32 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
             <span>Duplikat Baris</span>
           </button>
 
+          {setHeader && (
+            <button
+              type="button"
+              onClick={() =>
+                setHeader((prev) => ({
+                  ...prev,
+                  enableLampiranSppd: !prev.enableLampiranSppd,
+                }))
+              }
+              aria-pressed={Boolean(header.enableLampiranSppd)}
+              className={`btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer transition-all border shadow-2xs ${
+                header.enableLampiranSppd
+                  ? "bg-blue-50 dark:bg-blue-950/60 text-[#0071e3] dark:text-blue-300 border-blue-300 dark:border-blue-800 font-semibold"
+                  : "bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-800"
+              }`}
+              title="Aktifkan/nonaktifkan dokumen opsional 7. Lampiran SPPD (disarankan jika peserta > 5 orang)"
+            >
+              {header.enableLampiranSppd ? (
+                <Check className="w-3 h-3 shrink-0" />
+              ) : (
+                <FileSpreadsheet className="w-3 h-3 text-slate-600 dark:text-slate-300 shrink-0" />
+              )}
+              <span>Lampiran SPPD</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleAddRow}
@@ -461,6 +497,69 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
           )}
         </div>
       </div>
+
+      {setHeader && shouldRecommendLampiranSppd(rows) && !header.enableLampiranSppd && (
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-900/70 text-xs text-slate-700 dark:text-slate-200">
+          <div className="flex items-center gap-2 min-w-0">
+            <FileSpreadsheet className="w-4 h-4 text-[#0071e3] dark:text-blue-400 shrink-0" />
+            <span>
+              Peserta perjalanan dinas lebih dari 5 orang (<strong>{rows.length} pegawai</strong>). Aktifkan <strong>Lampiran SPPD</strong> jika SPPD Depan cukup 1 lembar untuk pelaksana pertama.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              setHeader((prev) => ({
+                ...prev,
+                enableLampiranSppd: true,
+              }))
+            }
+            className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0071e3] hover:bg-[#0077ed] text-white text-xs font-semibold cursor-pointer shadow-2xs shrink-0"
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>Aktifkan Lampiran SPPD</span>
+          </button>
+        </div>
+      )}
+
+      {setHeader && header.enableLampiranSppd && (() => {
+        const primary = getPrimarySppdParticipant(rows);
+        const primaryName = primary?.nama || primary?.namaExternal || "Pegawai Baris 1";
+        return (
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/90 dark:border-slate-700/80 text-xs text-slate-700 dark:text-slate-200">
+            <div className="flex items-center gap-2 min-w-0">
+              <CheckCircle2 className="w-4 h-4 text-[#0071e3] dark:text-blue-400 shrink-0" />
+              <span>
+                <strong>Mode Lampiran SPPD Aktif:</strong> SPPD Depan mencetak 1 lembar atas nama <strong>{primaryName}</strong>, sedangkan seluruh <strong>{rows.length} pelaksana</strong> tercantum di Lampiran SPPD.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {onOpenLampiranSppd && (
+                <button
+                  type="button"
+                  onClick={onOpenLampiranSppd}
+                  className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0071e3] hover:bg-[#0077ed] text-white text-xs font-semibold cursor-pointer"
+                >
+                  <span>Buka Lampiran SPPD</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  setHeader((prev) => ({
+                    ...prev,
+                    enableLampiranSppd: false,
+                  }))
+                }
+                className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer"
+              >
+                Nonaktifkan
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {isMultiProv && (
         <div className="flex items-center gap-2 p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200 text-xs shadow-2xs">

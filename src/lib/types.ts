@@ -95,6 +95,7 @@ export interface ParticipantRow {
   nomorSt: string;
   isPejabat?: boolean;
   nomorSpd: string;
+  lampiranKeterangan?: string;
 
   // Uang Harian Fields
   hariUhBiasa: number;
@@ -255,6 +256,7 @@ export interface HeaderData {
   noSpm?: string;
   jenisPerdin?: "Perdin Jabodetabekdung" | "Perdin Luar Kota" | "Perdin Luar Negeri";
   berangkatDari?: string;
+  enableLampiranSppd?: boolean;
 }
 
 export interface SavedKegiatan {

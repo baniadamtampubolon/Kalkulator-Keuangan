@@ -31,6 +31,7 @@ export type ActiveTab =
   | "rincian"
   | "riil"
   | "spd"
+  | "lampiran-spd"
   | "rekap"
   | "panduan"
   | "monitoring"
@@ -51,6 +52,7 @@ interface NavbarProps {
   totalExpenditure: number;
   spjType?: SpjDocType;
   narsumMode?: NarsumSubType;
+  showLampiranSppd?: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -67,6 +69,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   totalExpenditure,
   spjType = "PERDIN",
   narsumMode = "NARSUM",
+  showLampiranSppd = false,
 }) => {
   const isPengadaan = spjType !== "PERDIN";
   const isSkTim = spjType === "DIKLAT" && narsumMode === "SK_TIM";
@@ -92,6 +95,9 @@ export const Navbar: React.FC<NavbarProps> = ({
         { id: "rincian", label: "4. Rincian Biaya", icon: ListOrdered },
         { id: "riil", label: "5. Biaya Riil", icon: FileCheck },
         { id: "spd", label: "6. SPPD Depan", icon: FileText },
+        ...(showLampiranSppd
+          ? [{ id: "lampiran-spd", label: "7. Lampiran SPPD", icon: FileSpreadsheet }]
+          : []),
       ];
 
   return (
@@ -245,7 +251,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     activeTab === "tanda-terima" ||
                     activeTab === "rincian" ||
                     activeTab === "riil" ||
-                    activeTab === "spd";
+                    activeTab === "spd" ||
+                    activeTab === "lampiran-spd";
                   if (!isDocTab && onOpenBundlePrint) {
                     onOpenBundlePrint();
                   } else {

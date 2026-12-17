@@ -16,6 +16,7 @@ import { NominatifDoc } from "./documents/NominatifDoc";
 import { RincianBiayaDoc } from "./documents/RincianBiayaDoc";
 import { BiayaRiilDoc } from "./documents/BiayaRiilDoc";
 import { SppdDepanDoc } from "./documents/SppdDepanDoc";
+import { LampiranSppdDoc } from "./documents/LampiranSppdDoc";
 import { KuitansiPengadaanDoc } from "./documents/KuitansiPengadaanDoc";
 import { NominatifPengadaanDoc } from "./documents/NominatifPengadaanDoc";
 import { TandaTerimaSkTimDoc } from "./documents/TandaTerimaSkTimDoc";
@@ -39,7 +40,8 @@ export type BundleDocId =
   | "tanda-terima"
   | "rincian"
   | "riil"
-  | "spd";
+  | "spd"
+  | "lampiran-spd";
 
 interface BundleDocOption {
   id: BundleDocId;
@@ -182,12 +184,38 @@ export const ModalCetakBundel: React.FC<ModalCetakBundelProps> = ({
 }) => {
   const isPengadaan = spjType !== "PERDIN";
   const isSkTim = isSkTimHeader({ spjType, narsumMode: header.narsumMode });
+  const isLampiranSppdActive = !isPengadaan && Boolean(header.enableLampiranSppd);
   const spjMeta = getSpjTypeMeta(spjType);
-  const options = isSkTim
-    ? SK_TIM_BUNDLE_OPTIONS
-    : isPengadaan
-    ? PENGADAAN_BUNDLE_OPTIONS
-    : PERDIN_BUNDLE_OPTIONS;
+  const options = useMemo(
+    () =>
+      isSkTim
+        ? SK_TIM_BUNDLE_OPTIONS
+        : isPengadaan
+        ? PENGADAAN_BUNDLE_OPTIONS
+        : [
+            ...PERDIN_BUNDLE_OPTIONS.map((opt) =>
+              opt.id === "spd" && isLampiranSppdActive
+                ? {
+                    ...opt,
+                    subtitle: "1 lembar pelaksana ke-1 (mode Lampiran SPPD)",
+                  }
+                : opt
+            ),
+            ...(isLampiranSppdActive
+              ? [
+                  {
+                    id: "lampiran-spd" as BundleDocId,
+                    orderLabel: "7",
+                    title: "Lampiran SPPD (Lampiran IV)",
+                    subtitle: "Daftar kolektif seluruh pelaksana perjalanan dinas",
+                    orientation: "Landscape" as const,
+                    icon: FileSpreadsheet,
+                  },
+                ]
+              : []),
+          ],
+    [isSkTim, isPengadaan, isLampiranSppdActive]
+  );
 
   const [selectedIds, setSelectedIds] = useState<BundleDocId[]>(() =>
     options.map((o) => o.id)
@@ -437,6 +465,8 @@ export const BundlePrintContainer: React.FC<BundlePrintContainerProps> = ({
         return <BiayaRiilDoc header={header} rows={rows} activeCols={activeCols} activeUh={activeUh} isBundleMode={true} />;
       case "spd":
         return <SppdDepanDoc header={header} rows={rows} pegawaiList={pegawaiList} activeUh={activeUh} isBundleMode={true} />;
+      case "lampiran-spd":
+        return <LampiranSppdDoc header={header} rows={rows} activeUh={activeUh} isBundleMode={true} />;
       default:
         return null;
     }
@@ -519,7 +549,8 @@ export const BundlePrintContainer: React.FC<BundlePrintContainerProps> = ({
       {/* Print-Only Bundled Documents Flow */}
       <div className="bundle-print-host w-full bg-white text-black">
         {selectedDocs.map((docId, idx) => {
-          const isLandscape = docId === "nominatif" && !isSkTim;
+          const isLandscape =
+            (docId === "nominatif" && !isSkTim) || docId === "lampiran-spd";
           const orientationClass = isLandscape
             ? "bundle-doc-landscape"
             : "bundle-doc-portrait";

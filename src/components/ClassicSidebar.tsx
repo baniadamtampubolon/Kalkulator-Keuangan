@@ -40,6 +40,7 @@ interface ClassicSidebarProps {
   totalExpenditure?: number;
   spjType?: SpjDocType;
   narsumMode?: NarsumSubType;
+  showLampiranSppd?: boolean;
   onSelectSpjType?: (type: SpjDocType) => void;
   activeRekapType?: SpjDocType;
   onSelectRekapType?: (type: SpjDocType) => void;
@@ -60,6 +61,7 @@ export const ClassicSidebar: React.FC<ClassicSidebarProps> = ({
   totalExpenditure = 0,
   spjType = "PERDIN",
   narsumMode = "NARSUM",
+  showLampiranSppd = false,
   onSelectSpjType,
   activeRekapType = "PERDIN",
   onSelectRekapType,
@@ -96,6 +98,9 @@ export const ClassicSidebar: React.FC<ClassicSidebarProps> = ({
         { id: "rincian", label: "4. Rincian Biaya 7 Kolom", icon: ListOrdered },
         { id: "riil", label: "5. Daftar Pengeluaran Riil", icon: FileCheck },
         { id: "spd", label: "6. SPPD Depan", icon: FileText },
+        ...(showLampiranSppd
+          ? [{ id: "lampiran-spd", label: "7. Lampiran SPPD", icon: FileSpreadsheet }]
+          : []),
       ];
 
   return (

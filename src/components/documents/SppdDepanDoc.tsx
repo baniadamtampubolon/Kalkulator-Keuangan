@@ -5,6 +5,7 @@ import { HeaderData, ParticipantRow, Pegawai, ActiveUhKey } from "@/lib/types";
 import { Printer, Edit3, RotateCcw } from "lucide-react";
 import { getPangkatByGolongan } from "@/data/pangkatGolongan";
 import { formatPerdinOrDiklatText, isDiklatUhActive } from "@/lib/diklatHelper";
+import { getPrimarySppdParticipant } from "@/lib/lampiranSppdHelper";
 import { PrintAutoFitSheet } from "./PrintAutoFitSheet";
 
 interface SppdDepanDocProps {
@@ -90,8 +91,14 @@ export const SppdDepanDoc: React.FC<SppdDepanDocProps> = ({
   };
 
   const isDiklatMode = isDiklatUhActive(activeUh, rows);
+  const isLampiranMode = Boolean(header.enableLampiranSppd);
+  const primaryRow = getPrimarySppdParticipant(rows) || rows[0];
 
-  const displayedRows = viewMode === "all" ? rows : [rows[viewMode as number]];
+  const displayedRows = isLampiranMode
+    ? [primaryRow]
+    : viewMode === "all"
+    ? rows
+    : [rows[viewMode as number]];
 
   const handleResetCanvas = () => {
     setRenderKey((prev) => prev + 1);
@@ -145,25 +152,38 @@ export const SppdDepanDoc: React.FC<SppdDepanDocProps> = ({
       {/* Navigation Toolbar */}
       <div className="no-print glass-floating rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Tampilan SPPD Depan:</span>
-            <select
-              value={viewMode === "all" ? "all" : String(viewMode)}
-              onChange={(e) => setViewMode(e.target.value === "all" ? "all" : parseInt(e.target.value))}
-              className="input-clean h-8 px-3 text-xs font-semibold cursor-pointer"
-            >
-              <option value="all">⭐ Tampilkan Semua ({rows.length} Pegawai — Cetak Sekaligus)</option>
-              {rows.map((r, i) => (
-                <option key={r.id || i} value={i}>
-                  Pegawai {i + 1}: {r.nama || r.namaExternal || "Tanpa Nama"} — SPD No. {r.nomorSpd || i + 1}
-                </option>
-              ))}
-            </select>
-          </div>
+          {isLampiranMode ? (
+            <>
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                Tampilan SPPD Depan (Mode Lampiran SPPD):
+              </span>
+              <span className="text-[11px] font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 px-2.5 py-1 rounded-lg border border-blue-200 dark:border-blue-800">
+                1 Lembar Pelaksana Utama: {primaryRow?.nama || primaryRow?.namaExternal || "Tanpa Nama"} (SPD No. {primaryRow?.nomorSpd || 1})
+              </span>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Tampilan SPPD Depan:</span>
+                <select
+                  value={viewMode === "all" ? "all" : String(viewMode)}
+                  onChange={(e) => setViewMode(e.target.value === "all" ? "all" : parseInt(e.target.value))}
+                  className="input-clean h-8 px-3 text-xs font-semibold cursor-pointer"
+                >
+                  <option value="all">⭐ Tampilkan Semua ({rows.length} Pegawai — Cetak Sekaligus)</option>
+                  {rows.map((r, i) => (
+                    <option key={r.id || i} value={i}>
+                      Pegawai {i + 1}: {r.nama || r.namaExternal || "Tanpa Nama"} — SPD No. {r.nomorSpd || i + 1}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
-            {viewMode === "all" ? `Menampilkan ${rows.length} Lembar SPPD Depan` : `Menampilkan 1 Lembar Pegawai`}
-          </span>
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
+                {viewMode === "all" ? `Menampilkan ${rows.length} Lembar SPPD Depan` : `Menampilkan 1 Lembar Pegawai`}
+              </span>
+            </>
+          )}
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -199,7 +219,11 @@ export const SppdDepanDoc: React.FC<SppdDepanDocProps> = ({
           >
             <Printer className="w-3.5 h-3.5" />
             <span>
-              {viewMode === "all" ? `Cetak Semua SPPD Depan (${rows.length} Lembar)` : `Cetak SPPD Depan Ini`}
+              {isLampiranMode
+                ? "Cetak SPPD Depan (1 Lembar)"
+                : viewMode === "all"
+                ? `Cetak Semua SPPD Depan (${rows.length} Lembar)`
+                : "Cetak SPPD Depan Ini"}
             </span>
           </button>
         </div>
@@ -219,7 +243,14 @@ export const SppdDepanDoc: React.FC<SppdDepanDocProps> = ({
       {/* Sheets Container */}
       <div className="space-y-8">
         {displayedRows.map((r, index) => {
-          const actualIndex = viewMode === "all" ? index : (viewMode as number);
+          const matchedRowIdx = rows.findIndex((item) => item.id === r.id);
+          const actualIndex = isLampiranMode
+            ? matchedRowIdx >= 0
+              ? matchedRowIdx
+              : 0
+            : viewMode === "all"
+            ? index
+            : (viewMode as number);
           const nomorSpdDisplay = r.nomorSpd || String(actualIndex + 1);
           const tglBerangkatDisplay = formatDateIndo(r.tanggalMulai || header.tanggalSpd || new Date().toISOString());
           const tglKembaliDisplay = formatDateIndo(r.tanggalSelesai || r.tanggalMulai || header.tanggalSpd || new Date().toISOString());

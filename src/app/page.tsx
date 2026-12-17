@@ -11,6 +11,7 @@ import { NominatifDoc } from "@/components/documents/NominatifDoc";
 import { RincianBiayaDoc } from "@/components/documents/RincianBiayaDoc";
 import { BiayaRiilDoc } from "@/components/documents/BiayaRiilDoc";
 import { SppdDepanDoc } from "@/components/documents/SppdDepanDoc";
+import { LampiranSppdDoc } from "@/components/documents/LampiranSppdDoc";
 import { KuitansiPengadaanDoc } from "@/components/documents/KuitansiPengadaanDoc";
 import { NominatifPengadaanDoc } from "@/components/documents/NominatifPengadaanDoc";
 import { TandaTerimaSkTimDoc } from "@/components/documents/TandaTerimaSkTimDoc";
@@ -888,7 +889,11 @@ export default function Home() {
 
     if (
       activeTab === "tanda-terima" ||
-      (nextType !== "PERDIN" && (activeTab === "rincian" || activeTab === "riil" || activeTab === "spd"))
+      (nextType !== "PERDIN" &&
+        (activeTab === "rincian" ||
+          activeTab === "riil" ||
+          activeTab === "spd" ||
+          activeTab === "lampiran-spd"))
     ) {
       setActiveTab("input");
     }
@@ -997,6 +1002,7 @@ export default function Home() {
       tanggalSpd: today,
       tanggalMemo: today,
       reservedMemo: undefined,
+      enableLampiranSppd: false,
       narsumMode: currentType === "DIKLAT" ? "NARSUM" : undefined,
       skTimMembers: currentType === "DIKLAT" ? getDefaultSkTimMembers() : undefined,
       pengadaanItems: currentType === "PERDIN" ? undefined : getDefaultPengadaanItems(currentType),
@@ -1592,6 +1598,7 @@ export default function Home() {
   const currentSpjType: SpjDocType = header.spjType || "PERDIN";
   const isPengadaan = currentSpjType !== "PERDIN";
   const isSkTimActive = isSkTimHeader(header);
+  const isLampiranSppdActive = !isPengadaan && Boolean(header.enableLampiranSppd);
   const skTimMembersActive = isSkTimActive
     ? header.skTimMembers && header.skTimMembers.length > 0
       ? header.skTimMembers
@@ -1638,6 +1645,7 @@ export default function Home() {
         totalExpenditure={grandTotal}
         spjType={currentSpjType}
         narsumMode={header.narsumMode}
+        showLampiranSppd={isLampiranSppdActive}
         onSelectSpjType={handleSwitchSpjType}
         activeRekapType={activeRekapType}
         onSelectRekapType={setActiveRekapType}
@@ -1664,6 +1672,7 @@ export default function Home() {
           totalExpenditure={grandTotal}
           spjType={currentSpjType}
           narsumMode={header.narsumMode}
+          showLampiranSppd={isLampiranSppdActive}
         />
 
         {/* Main Content Area */}
@@ -1821,6 +1830,8 @@ export default function Home() {
                   activeUh={activeUh}
                   provinsiTujuan={header.provinsiTujuan}
                   header={header}
+                  setHeader={handleSetHeader}
+                  onOpenLampiranSppd={() => handleNavigateTab("lampiran-spd")}
                   isSaved={isSaved}
                   hasChanges={hasChanges}
                   isSaving={isSaving}
@@ -1921,6 +1932,27 @@ export default function Home() {
               isBundleMode={Boolean(bundleDocsToPrint)}
             />
           )}
+
+          {/* Tab 7 (Opsional Perdin > 5 Peserta): Lampiran SPPD */}
+          {activeTab === "lampiran-spd" &&
+            (isLampiranSppdActive ? (
+              <LampiranSppdDoc
+                header={header}
+                rows={rows}
+                activeUh={activeUh}
+                isBundleMode={Boolean(bundleDocsToPrint)}
+              />
+            ) : (
+              <SppdDepanDoc
+                header={header}
+                setHeader={setHeader}
+                rows={rows}
+                setRows={setRows}
+                activeUh={activeUh}
+                pegawaiList={pegawaiList}
+                isBundleMode={Boolean(bundleDocsToPrint)}
+              />
+            ))}
 
           {/* Rekap Kegiatan (5 Modul SPJ Database & Excel Export) */}
           {activeTab === "rekap" && (
@@ -2058,7 +2090,7 @@ export default function Home() {
 
       {/* Modal Cetak Bundel (Checklist Dokumen 1-Klik) */}
       <ModalCetakBundel
-        key={`${currentSpjType}-${header.narsumMode || "NARSUM"}`}
+        key={`${currentSpjType}-${header.narsumMode || "NARSUM"}-${isLampiranSppdActive ? "LSPD" : "NO"}`}
         isOpen={isBundleModalOpen}
         onClose={() => setIsBundleModalOpen(false)}
         spjType={currentSpjType}
