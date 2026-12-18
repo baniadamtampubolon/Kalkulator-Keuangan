@@ -134,12 +134,12 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
     spjType === "KONSUMSI"
       ? "REKAP_SPJ_KONSUMSI"
       : spjType === "SEWA"
-      ? "REKAP_SPJ_SEWA_KENDARAAN"
-      : spjType === "DIKLAT"
-      ? "REKAP_SPJ_NARSUM"
-      : spjType === "MEETING"
-      ? "REKAP_SPJ_PAKET_MEETING"
-      : "REKAP_SPJ_ATK_SEMKIT";
+        ? "REKAP_SPJ_SEWA_KENDARAAN"
+        : spjType === "DIKLAT"
+          ? "REKAP_SPJ_NARSUM"
+          : spjType === "MEETING"
+            ? "REKAP_SPJ_PAKET_MEETING"
+            : "REKAP_SPJ_ATK_SEMKIT";
   const scenarioPresets = useMemo(() => getPengadaanScenarioPresets(spjType), [spjType]);
 
   const [customItems, setCustomItems] = useState<ItemDetailItem[]>([]);
@@ -302,9 +302,9 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
       uraian: "",
       ...(isMeeting
         ? {
-            tanggal: last?.tanggal || "",
-            jumlahHari: last?.jumlahHari !== undefined ? last.jumlahHari : 1,
-          }
+          tanggal: last?.tanggal || "",
+          jumlahHari: last?.jumlahHari !== undefined ? last.jumlahHari : 1,
+        }
         : {}),
       hargaSatuan: 0,
       jumlah: 1,
@@ -394,8 +394,8 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
             ? SK_TIM_DEFAULT_PERIHAL
             : prevPerihal
           : !prevPerihal || prevPerihal === SK_TIM_DEFAULT_PERIHAL
-          ? spjMeta.defaultPerihalMemo
-          : prevPerihal;
+            ? spjMeta.defaultPerihalMemo
+            : prevPerihal;
 
       const nextMak =
         mode === "SK_TIM"
@@ -403,8 +403,8 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
             ? SK_TIM_DEFAULT_MAK
             : prev.nomorMak
           : !prev.nomorMak || prev.nomorMak === SK_TIM_DEFAULT_MAK
-          ? spjMeta.defaultMak
-          : prev.nomorMak;
+            ? spjMeta.defaultMak
+            : prev.nomorMak;
 
       return {
         ...prev,
@@ -710,22 +710,20 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
               <button
                 type="button"
                 onClick={() => handleSwitchNarsumMode("NARSUM")}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  !isSkTim
-                    ? "bg-[#0071e3] text-white shadow-xs"
-                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                }`}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${!isSkTim
+                  ? "bg-[#0071e3] text-white shadow-xs"
+                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                  }`}
               >
                 SPJ Narsum
               </button>
               <button
                 type="button"
                 onClick={() => handleSwitchNarsumMode("SK_TIM")}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  isSkTim
-                    ? "bg-[#0071e3] text-white shadow-xs"
-                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                }`}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${isSkTim
+                  ? "bg-[#0071e3] text-white shadow-xs"
+                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                  }`}
               >
                 SPJ SK Tim
               </button>
@@ -834,11 +832,10 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
                     type="button"
                     disabled={isReservingMemo}
                     onClick={onGenerateMemoNumber}
-                    className={`btn-tactile px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 shadow-2xs transition-all disabled:opacity-60 ${
-                      memoAssignState.isLockedSelf
-                        ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                        : "bg-[#0071e3] hover:bg-[#0077ed] text-white"
-                    }`}
+                    className={`btn-tactile px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 shadow-2xs transition-all disabled:opacity-60 ${memoAssignState.isLockedSelf
+                      ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                      : "bg-[#0071e3] hover:bg-[#0077ed] text-white"
+                      }`}
                     title="Gunakan & kunci nomor memorandum ini langsung ke database Cloud"
                   >
                     {isReservingMemo ? (
@@ -850,8 +847,8 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
                       {isReservingMemo
                         ? "Menyimpan..."
                         : memoAssignState.isLockedSelf
-                        ? "Digunakan"
-                        : "Gunakan Nomor"}
+                          ? "Digunakan"
+                          : "Gunakan Nomor"}
                     </span>
                   </button>
                 </div>
@@ -860,13 +857,12 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-0.5 text-[10.5px]">
                   {memoReserveFeedback ? (
                     <span
-                      className={`inline-flex items-center gap-1 font-medium ${
-                        memoReserveFeedback.type === "error"
-                          ? "text-red-600 dark:text-red-400"
-                          : memoReserveFeedback.type === "info"
+                      className={`inline-flex items-center gap-1 font-medium ${memoReserveFeedback.type === "error"
+                        ? "text-red-600 dark:text-red-400"
+                        : memoReserveFeedback.type === "info"
                           ? "text-blue-600 dark:text-blue-400"
                           : "text-emerald-700 dark:text-emerald-400"
-                      }`}
+                        }`}
                     >
                       {memoReserveFeedback.type === "error" ? (
                         <AlertTriangle className="w-3 h-3 shrink-0" />
@@ -1148,11 +1144,10 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
               <button
                 type="button"
                 onClick={() => setShowBulkPaste((v) => !v)}
-                className={`btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border shadow-2xs cursor-pointer transition-colors ${
-                  showBulkPaste
-                    ? "bg-blue-50 dark:bg-blue-950/60 text-[#0071e3] dark:text-blue-300 border-blue-300 dark:border-blue-800"
-                    : "bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200/90 dark:border-slate-800"
-                }`}
+                className={`btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border shadow-2xs cursor-pointer transition-colors ${showBulkPaste
+                  ? "bg-blue-50 dark:bg-blue-950/60 text-[#0071e3] dark:text-blue-300 border-blue-300 dark:border-blue-800"
+                  : "bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200/90 dark:border-slate-800"
+                  }`}
               >
                 <ClipboardPaste className="w-3.5 h-3.5" />
                 <span>Tempel Daftar</span>
@@ -1497,402 +1492,402 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
           </div>
         </section>
       ) : (
-      <section className="form-card p-5 sm:p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 flex items-center justify-center font-semibold text-xs">
-              2
+        <section className="form-card p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 flex items-center justify-center font-semibold text-xs">
+                2
+              </div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Rincian Item &amp; Perhitungan Pajak ({spjMeta.shortLabel})
+              </h2>
             </div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Rincian Item &amp; Perhitungan Pajak ({spjMeta.shortLabel})
-            </h2>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleResetDefaultItems}
+                className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-600 dark:text-slate-300 text-xs font-medium border border-slate-200/90 dark:border-slate-800 shadow-2xs cursor-pointer"
+                title="Kosongkan seluruh isian tabel dan mulai input bersih"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Kosongkan Tabel</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleLoadExampleItems}
+                className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-blue-600 dark:text-blue-400 text-xs font-semibold border border-blue-200 dark:border-blue-900/60 shadow-2xs cursor-pointer"
+                title="Isi contoh data standar Excel SPJ 2026 sebagai referensi"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Contoh Data</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDuplicateLastRow}
+                className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-200/90 dark:border-slate-800 shadow-2xs cursor-pointer"
+                title="Gandakan baris terakhir untuk mempercepat input"
+              >
+                <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                <span>Duplikat Baris</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleAddRow}
+                className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0071e3] hover:bg-[#0077ed] text-white text-xs font-semibold shadow-2xs cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah Baris</span>
+              </button>
+
+              <div className="h-4 w-[1px] bg-slate-200/90 dark:bg-slate-700 mx-0.5 hidden sm:block" />
+
+              {!isSaved ? (
+                <button
+                  type="button"
+                  onClick={onSaveOrUpdate}
+                  disabled={isSaving}
+                  className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0071e3] hover:bg-[#0077ed] text-white text-xs font-semibold cursor-pointer shadow-2xs transition-all disabled:opacity-50"
+                  title={`Simpan data ${spjMeta.shortLabel} ke ${targetRekapSheetName} (Database Cloud)`}
+                >
+                  <CloudUpload className={`w-3.5 h-3.5 ${isSaving ? "animate-bounce" : ""}`} />
+                  <span>{isSaving ? "Menyimpan..." : "Simpan Data"}</span>
+                </button>
+              ) : hasChanges ? (
+                <button
+                  type="button"
+                  onClick={onSaveOrUpdate}
+                  disabled={isSaving}
+                  className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer shadow-md transition-all animate-pulse disabled:opacity-50"
+                  title={`Ada perubahan data! Klik untuk update ke ${targetRekapSheetName}`}
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSaving ? "animate-spin" : ""}`} />
+                  <span>{isSaving ? "Memperbarui..." : "Update Data"}</span>
+                </button>
+              ) : !isCloudSynced ? (
+                <button
+                  type="button"
+                  onClick={onSaveOrUpdate}
+                  disabled={isSaving}
+                  className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-xs font-semibold cursor-pointer shadow-2xs transition-all"
+                  title="Data baru tersimpan di lokal, klik untuk kirim ulang ke Database Cloud"
+                >
+                  <CloudUpload className={`w-3.5 h-3.5 ${isSaving ? "animate-bounce" : ""}`} />
+                  <span>{isSaving ? "Menyinkronkan..." : "Kirim ke Cloud"}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onSaveOrUpdate}
+                  disabled={isSaving}
+                  className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-300/80 dark:border-emerald-700 text-xs font-semibold cursor-pointer shadow-2xs transition-all"
+                  title={`Data telah tersinkron di ${targetRekapSheetName} (Database Cloud)`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>Tersinkron Cloud</span>
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleResetDefaultItems}
-              className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-600 dark:text-slate-300 text-xs font-medium border border-slate-200/90 dark:border-slate-800 shadow-2xs cursor-pointer"
-              title="Kosongkan seluruh isian tabel dan mulai input bersih"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Kosongkan Tabel</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleLoadExampleItems}
-              className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-blue-600 dark:text-blue-400 text-xs font-semibold border border-blue-200 dark:border-blue-900/60 shadow-2xs cursor-pointer"
-              title="Isi contoh data standar Excel SPJ 2026 sebagai referensi"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
-              <span>Contoh Data</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleDuplicateLastRow}
-              className="btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-200/90 dark:border-slate-800 shadow-2xs cursor-pointer"
-              title="Gandakan baris terakhir untuk mempercepat input"
-            >
-              <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-              <span>Duplikat Baris</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleAddRow}
-              className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0071e3] hover:bg-[#0077ed] text-white text-xs font-semibold shadow-2xs cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Tambah Baris</span>
-            </button>
-
-            <div className="h-4 w-[1px] bg-slate-200/90 dark:bg-slate-700 mx-0.5 hidden sm:block" />
-
-            {!isSaved ? (
+          {/* 1-Click Scenario Presets Bar (Minimum Click Principle) */}
+          <div className="flex flex-wrap items-center gap-2 bg-slate-50 dark:bg-slate-800/70 px-3.5 py-2.5 rounded-xl border border-slate-200/90 dark:border-slate-800">
+            <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mr-1">
+              Preset Skenario Cepat:
+            </span>
+            {scenarioPresets.map((preset) => (
               <button
+                key={preset.id}
                 type="button"
-                onClick={onSaveOrUpdate}
-                disabled={isSaving}
-                className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0071e3] hover:bg-[#0077ed] text-white text-xs font-semibold cursor-pointer shadow-2xs transition-all disabled:opacity-50"
-                title={`Simpan data ${spjMeta.shortLabel} ke ${targetRekapSheetName} (Database Cloud)`}
+                onClick={() => handleApplyScenarioPreset(preset)}
+                title={preset.description}
+                className="btn-tactile px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 text-slate-700 dark:text-slate-300 hover:text-[#0071e3] dark:hover:text-blue-400 border border-slate-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-800 text-xs font-medium cursor-pointer shadow-2xs transition-colors"
               >
-                <CloudUpload className={`w-3.5 h-3.5 ${isSaving ? "animate-bounce" : ""}`} />
-                <span>{isSaving ? "Menyimpan..." : "Simpan Data"}</span>
+                {preset.label}
               </button>
-            ) : hasChanges ? (
-              <button
-                type="button"
-                onClick={onSaveOrUpdate}
-                disabled={isSaving}
-                className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer shadow-md transition-all animate-pulse disabled:opacity-50"
-                title={`Ada perubahan data! Klik untuk update ke ${targetRekapSheetName}`}
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isSaving ? "animate-spin" : ""}`} />
-                <span>{isSaving ? "Memperbarui..." : "Update Data"}</span>
-              </button>
-            ) : !isCloudSynced ? (
-              <button
-                type="button"
-                onClick={onSaveOrUpdate}
-                disabled={isSaving}
-                className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-xs font-semibold cursor-pointer shadow-2xs transition-all"
-                title="Data baru tersimpan di lokal, klik untuk kirim ulang ke Database Cloud"
-              >
-                <CloudUpload className={`w-3.5 h-3.5 ${isSaving ? "animate-bounce" : ""}`} />
-                <span>{isSaving ? "Menyinkronkan..." : "Kirim ke Cloud"}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onSaveOrUpdate}
-                disabled={isSaving}
-                className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-300/80 dark:border-emerald-700 text-xs font-semibold cursor-pointer shadow-2xs transition-all"
-                title={`Data telah tersinkron di ${targetRekapSheetName} (Database Cloud)`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Tersinkron Cloud</span>
-              </button>
-            )}
+            ))}
           </div>
-        </div>
 
-        {/* 1-Click Scenario Presets Bar (Minimum Click Principle) */}
-        <div className="flex flex-wrap items-center gap-2 bg-slate-50 dark:bg-slate-800/70 px-3.5 py-2.5 rounded-xl border border-slate-200/90 dark:border-slate-800">
-          <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mr-1">
-            Preset Skenario Cepat:
-          </span>
-          {scenarioPresets.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => handleApplyScenarioPreset(preset)}
-              title={preset.description}
-              className="btn-tactile px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 text-slate-700 dark:text-slate-300 hover:text-[#0071e3] dark:hover:text-blue-400 border border-slate-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-800 text-xs font-medium cursor-pointer shadow-2xs transition-colors"
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
+          {/* Tabel Input Rincian Item */}
+          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+            <table className="w-full text-xs border-collapse">
+              <thead>
+                <tr className="bg-slate-100/80 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold">
+                  <th className="p-2.5 text-center w-12 border-r border-slate-200 dark:border-slate-800">No</th>
+                  <th className="p-2.5 text-left min-w-[220px] border-r border-slate-200 dark:border-slate-800">
+                    Uraian Item / Barang / Jasa
+                  </th>
+                  {isMeeting && (
+                    <>
+                      <th className="p-2.5 text-left min-w-[175px] border-r border-slate-200 dark:border-slate-800">
+                        Tanggal Pelaksanaan
+                      </th>
+                      <th className="p-2.5 text-center w-28 border-r border-slate-200 dark:border-slate-800">
+                        Jumlah Hari
+                      </th>
+                    </>
+                  )}
+                  <th className="p-2.5 text-right w-44 border-r border-slate-200 dark:border-slate-800">
+                    {spjMeta.colHargaLabel} (Rp)
+                  </th>
+                  <th className="p-2.5 text-center w-28 border-r border-slate-200 dark:border-slate-800">
+                    {spjMeta.colJumlahLabel}
+                  </th>
+                  <th className="p-2.5 text-center w-32 border-r border-slate-200 dark:border-slate-800">
+                    Satuan
+                  </th>
+                  <th className="p-2.5 text-right w-44 border-r border-slate-200 dark:border-slate-800">
+                    Sub Total (Rp)
+                  </th>
+                  <th className="p-2.5 text-center w-14">Hapus</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-slate-900">
+                {items.map((item, idx) => {
+                  const rowSub = getPengadaanItemSubTotal(item);
+                  return (
+                    <tr key={item.id || `${spjType}-${idx}`} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/60 transition-colors">
+                      <td className="p-2 text-center font-mono font-bold text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800">
+                        {idx + 1}
+                      </td>
+                      <td className="p-2 border-r border-slate-200 dark:border-slate-800">
+                        <input
+                          type="text"
+                          value={item.uraian}
+                          onChange={(e) => handleItemFieldChange(idx, "uraian", e.target.value)}
+                          placeholder={
+                            isMeeting
+                              ? "Misal: Fullboard Single, Fullboard Twin..."
+                              : "Ketik uraian item (misal: Makan Siang, Kertas A4, Sewa Mobil)..."
+                          }
+                          className="input-clean w-full h-9 px-3 text-xs font-medium"
+                        />
+                      </td>
+                      {isMeeting && (
+                        <>
+                          <td className="p-2 border-r border-slate-200 dark:border-slate-800">
+                            <input
+                              type="text"
+                              value={item.tanggal || ""}
+                              onChange={(e) => handleItemFieldChange(idx, "tanggal", e.target.value)}
+                              placeholder="Misal: 3 s/d 4 Desember 2026"
+                              className="input-clean w-full h-9 px-3 text-xs font-medium"
+                            />
+                          </td>
+                          <td className="p-2 border-r border-slate-200 dark:border-slate-800">
+                            <input
+                              type="number"
+                              min={0}
+                              step={1}
+                              value={item.jumlahHari !== undefined ? item.jumlahHari : 1}
+                              onChange={(e) =>
+                                handleItemFieldChange(
+                                  idx,
+                                  "jumlahHari",
+                                  Math.max(0, Number(e.target.value) || 0)
+                                )
+                              }
+                              placeholder="1"
+                              className="input-clean w-full h-9 px-2.5 text-xs font-mono font-semibold text-center"
+                            />
+                          </td>
+                        </>
+                      )}
+                      <td className="p-2 border-r border-slate-200 dark:border-slate-800">
+                        <CurrencyInput
+                          value={item.hargaSatuan}
+                          onChange={(val) => handleItemFieldChange(idx, "hargaSatuan", val)}
+                          placeholder="0"
+                          className="input-clean w-full h-9 px-3 text-xs font-mono font-semibold text-right"
+                          title="Harga satuan dalam Rupiah"
+                        />
+                      </td>
+                      <td className="p-2 border-r border-slate-200 dark:border-slate-800">
+                        <input
+                          type="number"
+                          min={0}
+                          step={1}
+                          value={item.jumlah || ""}
+                          onChange={(e) =>
+                            handleItemFieldChange(idx, "jumlah", Number(e.target.value) || 0)
+                          }
+                          placeholder="1"
+                          className="input-clean w-full h-9 px-2.5 text-xs font-mono font-semibold text-center"
+                        />
+                      </td>
+                      <td className="p-2 border-r border-slate-200 dark:border-slate-800">
+                        <input
+                          type="text"
+                          list={`satuan-list-${spjType}`}
+                          value={item.satuan}
+                          onChange={(e) => handleItemFieldChange(idx, "satuan", e.target.value)}
+                          placeholder={spjMeta.defaultSatuan}
+                          className="input-clean w-full h-9 px-2.5 text-xs font-medium text-center"
+                        />
+                        <datalist id={`satuan-list-${spjType}`}>
+                          {spjMeta.satuanOptions.map((s) => (
+                            <option key={s} value={s} />
+                          ))}
+                        </datalist>
+                      </td>
+                      <td className="p-2.5 text-right font-mono font-bold text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/70">
+                        Rp {rowSub.toLocaleString("id-ID")}
+                      </td>
+                      <td className="p-2 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveRow(idx)}
+                          disabled={items.length <= 1}
+                          className="p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 disabled:opacity-30 transition-colors cursor-pointer"
+                          title="Hapus baris"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 mx-auto" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="bg-slate-100/90 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 font-bold text-slate-800 dark:text-slate-200">
+                  <td colSpan={isMeeting ? 7 : 5} className="p-2.5 text-right border-r border-slate-200 dark:border-slate-800">
+                    Total Bruto Rincian ({items.length} Item):
+                  </td>
+                  <td className="p-2.5 text-right font-mono text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800">
+                    Rp {formatNominalExcel(calc.subTotalBruto)}
+                  </td>
+                  <td className="p-2.5" />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
 
-        {/* Tabel Input Rincian Item */}
-        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <table className="w-full text-xs border-collapse">
-            <thead>
-              <tr className="bg-slate-100/80 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold">
-                <th className="p-2.5 text-center w-12 border-r border-slate-200 dark:border-slate-800">No</th>
-                <th className="p-2.5 text-left min-w-[220px] border-r border-slate-200 dark:border-slate-800">
-                  Uraian Item / Barang / Jasa
-                </th>
-                {isMeeting && (
-                  <>
-                    <th className="p-2.5 text-left min-w-[175px] border-r border-slate-200 dark:border-slate-800">
-                      Tanggal Pelaksanaan
-                    </th>
-                    <th className="p-2.5 text-center w-28 border-r border-slate-200 dark:border-slate-800">
-                      Jumlah Hari
-                    </th>
-                  </>
-                )}
-                <th className="p-2.5 text-right w-44 border-r border-slate-200 dark:border-slate-800">
-                  {spjMeta.colHargaLabel} (Rp)
-                </th>
-                <th className="p-2.5 text-center w-28 border-r border-slate-200 dark:border-slate-800">
-                  {spjMeta.colJumlahLabel}
-                </th>
-                <th className="p-2.5 text-center w-32 border-r border-slate-200 dark:border-slate-800">
-                  Satuan
-                </th>
-                <th className="p-2.5 text-right w-44 border-r border-slate-200 dark:border-slate-800">
-                  Sub Total (Rp)
-                </th>
-                <th className="p-2.5 text-center w-14">Hapus</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-slate-900">
-              {items.map((item, idx) => {
-                const rowSub = getPengadaanItemSubTotal(item);
-                return (
-                  <tr key={item.id || `${spjType}-${idx}`} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/60 transition-colors">
-                    <td className="p-2 text-center font-mono font-bold text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800">
-                      {idx + 1}
-                    </td>
-                    <td className="p-2 border-r border-slate-200 dark:border-slate-800">
-                      <input
-                        type="text"
-                        value={item.uraian}
-                        onChange={(e) => handleItemFieldChange(idx, "uraian", e.target.value)}
-                        placeholder={
-                          isMeeting
-                            ? "Misal: Fullboard Single, Fullboard Twin..."
-                            : "Ketik uraian item (misal: Makan Siang, Kertas A4, Sewa Mobil)..."
-                        }
-                        className="input-clean w-full h-9 px-3 text-xs font-medium"
-                      />
-                    </td>
-                    {isMeeting && (
-                      <>
-                        <td className="p-2 border-r border-slate-200 dark:border-slate-800">
-                          <input
-                            type="text"
-                            value={item.tanggal || ""}
-                            onChange={(e) => handleItemFieldChange(idx, "tanggal", e.target.value)}
-                            placeholder="Misal: 3 s/d 4 Desember 2026"
-                            className="input-clean w-full h-9 px-3 text-xs font-medium"
-                          />
-                        </td>
-                        <td className="p-2 border-r border-slate-200 dark:border-slate-800">
-                          <input
-                            type="number"
-                            min={0}
-                            step={1}
-                            value={item.jumlahHari !== undefined ? item.jumlahHari : 1}
-                            onChange={(e) =>
-                              handleItemFieldChange(
-                                idx,
-                                "jumlahHari",
-                                Math.max(0, Number(e.target.value) || 0)
-                              )
-                            }
-                            placeholder="1"
-                            className="input-clean w-full h-9 px-2.5 text-xs font-mono font-semibold text-center"
-                          />
-                        </td>
-                      </>
-                    )}
-                    <td className="p-2 border-r border-slate-200 dark:border-slate-800">
+          {/* Panel Konfigurasi Pajak (PPN & PPh) + Live Preview Ringkasan Nominatif */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-1">
+            {/* Kiri: Pengaturan PPN & PPh + Panduan Dasar Pajak */}
+            <div className="lg:col-span-7 p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Pilihan PPN */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-800 dark:text-slate-200 block">
+                    Perhitungan PPN (Kolom H &amp; I Nominatif)
+                  </label>
+                  <select
+                    value={tax.ppnMode}
+                    onChange={(e) =>
+                      handleUpdateTax({
+                        ppnMode: e.target.value as PengadaanTaxConfig["ppnMode"],
+                      })
+                    }
+                    className="input-clean w-full h-9.5 px-3 text-xs font-semibold cursor-pointer"
+                  >
+                    <option value="INCLUDE_11_111">
+                      INCLUDE — Rumus Otomatis (Sub Total × 11/111)
+                    </option>
+                    <option value="MANUAL">
+                      INCLUDE — Input Manual Sesuai Faktur Pajak
+                    </option>
+                    <option value="NONE">
+                      Tanpa PPN (-) — Non-PKP / Tidak Kena PPN
+                    </option>
+                  </select>
+
+                  {tax.ppnMode === "MANUAL" && (
+                    <div className="pt-1.5 space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 block">
+                        Nominal PPN di Faktur Pajak (Rp):
+                      </label>
                       <CurrencyInput
-                        value={item.hargaSatuan}
-                        onChange={(val) => handleItemFieldChange(idx, "hargaSatuan", val)}
-                        placeholder="0"
-                        className="input-clean w-full h-9 px-3 text-xs font-mono font-semibold text-right"
-                        title="Harga satuan dalam Rupiah"
+                        value={tax.ppnManualValue}
+                        onChange={(val) => handleUpdateTax({ ppnManualValue: val })}
+                        placeholder="Masukkan nilai PPN dari Faktur Pajak..."
+                        className="input-clean w-full h-9 px-3 text-xs font-mono font-semibold"
                       />
-                    </td>
-                    <td className="p-2 border-r border-slate-200 dark:border-slate-800">
-                      <input
-                        type="number"
-                        min={0}
-                        step={1}
-                        value={item.jumlah || ""}
-                        onChange={(e) =>
-                          handleItemFieldChange(idx, "jumlah", Number(e.target.value) || 0)
-                        }
-                        placeholder="1"
-                        className="input-clean w-full h-9 px-2.5 text-xs font-mono font-semibold text-center"
-                      />
-                    </td>
-                    <td className="p-2 border-r border-slate-200 dark:border-slate-800">
-                      <input
-                        type="text"
-                        list={`satuan-list-${spjType}`}
-                        value={item.satuan}
-                        onChange={(e) => handleItemFieldChange(idx, "satuan", e.target.value)}
-                        placeholder={spjMeta.defaultSatuan}
-                        className="input-clean w-full h-9 px-2.5 text-xs font-medium text-center"
-                      />
-                      <datalist id={`satuan-list-${spjType}`}>
-                        {spjMeta.satuanOptions.map((s) => (
-                          <option key={s} value={s} />
-                        ))}
-                      </datalist>
-                    </td>
-                    <td className="p-2.5 text-right font-mono font-bold text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/70">
-                      Rp {rowSub.toLocaleString("id-ID")}
-                    </td>
-                    <td className="p-2 text-center">
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveRow(idx)}
-                        disabled={items.length <= 1}
-                        className="p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 disabled:opacity-30 transition-colors cursor-pointer"
-                        title="Hapus baris"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 mx-auto" />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-            <tfoot>
-              <tr className="bg-slate-100/90 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-800 font-bold text-slate-800 dark:text-slate-200">
-                <td colSpan={isMeeting ? 7 : 5} className="p-2.5 text-right border-r border-slate-200 dark:border-slate-800">
-                  Total Bruto Rincian ({items.length} Item):
-                </td>
-                <td className="p-2.5 text-right font-mono text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800">
-                  Rp {formatNominalExcel(calc.subTotalBruto)}
-                </td>
-                <td className="p-2.5" />
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+                    </div>
+                  )}
+                </div>
 
-        {/* Panel Konfigurasi Pajak (PPN & PPh) + Live Preview Ringkasan Nominatif */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-1">
-          {/* Kiri: Pengaturan PPN & PPh + Panduan Dasar Pajak */}
-          <div className="lg:col-span-7 p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Pilihan PPN */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-800 dark:text-slate-200 block">
-                  Perhitungan PPN (Kolom H &amp; I Nominatif)
-                </label>
-                <select
-                  value={tax.ppnMode}
-                  onChange={(e) =>
-                    handleUpdateTax({
-                      ppnMode: e.target.value as PengadaanTaxConfig["ppnMode"],
-                    })
-                  }
-                  className="input-clean w-full h-9.5 px-3 text-xs font-semibold cursor-pointer"
-                >
-                  <option value="INCLUDE_11_111">
-                    INCLUDE — Rumus Otomatis (Sub Total × 11/111)
-                  </option>
-                  <option value="MANUAL">
-                    INCLUDE — Input Manual Sesuai Faktur Pajak
-                  </option>
-                  <option value="NONE">
-                    Tanpa PPN (-) — Non-PKP / Tidak Kena PPN
-                  </option>
-                </select>
+                {/* Pilihan PPh */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-800 dark:text-slate-200 block">
+                    Jenis Potongan PPh (Kolom K &amp; L Nominatif)
+                  </label>
+                  <select
+                    value={tax.pphType}
+                    onChange={(e) =>
+                      handleUpdateTax({
+                        pphType: e.target.value as PengadaanTaxConfig["pphType"],
+                      })
+                    }
+                    className="input-clean w-full h-9.5 px-3 text-xs font-semibold cursor-pointer"
+                  >
+                    <option value="PPH23_2">
+                      PPh Pasal 23 (2%) — Katering / Jasa / Sewa Mobil Ber-NPWP
+                    </option>
+                    <option value="PPH22_1_5">
+                      PPh Pasal 22 (1,5%) — Belanja Barang ATK &amp; Semkit / Bon &gt; 2 Jt
+                    </option>
+                    <option value="PPH23_4">
+                      PPh Pasal 23 (4%) — Sewa Kendaraan Tanpa NPWP
+                    </option>
+                    <option value="NONE">
+                      Tanpa PPh (0%) — Diklat PNBP / Bon Konsumsi &le; 2 Jt
+                    </option>
+                  </select>
+                </div>
+              </div>
+            </div>
 
-                {tax.ppnMode === "MANUAL" && (
-                  <div className="pt-1.5 space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 block">
-                      Nominal PPN di Faktur Pajak (Rp):
-                    </label>
-                    <CurrencyInput
-                      value={tax.ppnManualValue}
-                      onChange={(val) => handleUpdateTax({ ppnManualValue: val })}
-                      placeholder="Masukkan nilai PPN dari Faktur Pajak..."
-                      className="input-clean w-full h-9 px-3 text-xs font-mono font-semibold"
-                    />
-                  </div>
-                )}
+            {/* Kanan: Ringkasan Kalkulasi Real-Time */}
+            <div className="lg:col-span-5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between space-y-3 shadow-2xs">
+              <div className="space-y-2 text-xs">
+                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+                  <span className="text-slate-700 dark:text-slate-300 font-semibold">
+                    Sub Total Bruto (Nilai Kuitansi &amp; Memo)
+                  </span>
+                  <span className="font-mono font-bold text-sm text-slate-900 dark:text-slate-100">
+                    Rp {formatNominalExcel(calc.subTotalBruto)}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                  <span>
+                    Potongan PPN ({tax.ppnMode === "INCLUDE_11_111" ? "11/111" : tax.ppnMode === "MANUAL" ? "Faktur" : "-"})
+                  </span>
+                  <span className="font-mono text-slate-800 dark:text-slate-200">
+                    - Rp {formatNominalExcel(calc.nilaiPpn)}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between border-t border-slate-200/80 dark:border-slate-800 pt-1.5 text-slate-800 dark:text-slate-200 font-semibold">
+                  <span>Sub Total Setelah PPN (DPP)</span>
+                  <span className="font-mono">Rp {formatNominalExcel(calc.dpp)}</span>
+                </div>
+
+                <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                  <span>Potongan {calc.pphLabel}</span>
+                  <span className="font-mono text-rose-700 dark:text-rose-300 font-semibold">
+                    - Rp {formatNominalExcel(calc.nilaiPph)}
+                  </span>
+                </div>
               </div>
 
-              {/* Pilihan PPh */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-800 dark:text-slate-200 block">
-                  Jenis Potongan PPh (Kolom K &amp; L Nominatif)
-                </label>
-                <select
-                  value={tax.pphType}
-                  onChange={(e) =>
-                    handleUpdateTax({
-                      pphType: e.target.value as PengadaanTaxConfig["pphType"],
-                    })
-                  }
-                  className="input-clean w-full h-9.5 px-3 text-xs font-semibold cursor-pointer"
-                >
-                  <option value="PPH23_2">
-                    PPh Pasal 23 (2%) — Katering / Jasa / Sewa Mobil Ber-NPWP
-                  </option>
-                  <option value="PPH22_1_5">
-                    PPh Pasal 22 (1,5%) — Belanja Barang ATK &amp; Semkit / Bon &gt; 2 Jt
-                  </option>
-                  <option value="PPH23_4">
-                    PPh Pasal 23 (4%) — Sewa Kendaraan Tanpa NPWP
-                  </option>
-                  <option value="NONE">
-                    Tanpa PPh (0%) — Diklat PNBP / Bon Konsumsi &le; 2 Jt
-                  </option>
-                </select>
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-1">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                    Jumlah Bersih Diterima (Transfer)
+                  </span>
+                  <span className="text-base sm:text-lg font-mono font-extrabold text-[#0071e3]">
+                    Rp {formatNominalExcel(calc.jumlahBersih)}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 italic truncate">
+                  Terbilang: {terbilang(calc.jumlahBersihRounded)}
+                </p>
               </div>
             </div>
           </div>
-
-          {/* Kanan: Ringkasan Kalkulasi Real-Time */}
-          <div className="lg:col-span-5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between space-y-3 shadow-2xs">
-            <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
-                <span className="text-slate-700 dark:text-slate-300 font-semibold">
-                  Sub Total Bruto (Nilai Kuitansi &amp; Memo)
-                </span>
-                <span className="font-mono font-bold text-sm text-slate-900 dark:text-slate-100">
-                  Rp {formatNominalExcel(calc.subTotalBruto)}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                <span>
-                  Potongan PPN ({tax.ppnMode === "INCLUDE_11_111" ? "11/111" : tax.ppnMode === "MANUAL" ? "Faktur" : "-"})
-                </span>
-                <span className="font-mono text-slate-800 dark:text-slate-200">
-                  - Rp {formatNominalExcel(calc.nilaiPpn)}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between border-t border-slate-200/80 dark:border-slate-800 pt-1.5 text-slate-800 dark:text-slate-200 font-semibold">
-                <span>Sub Total Setelah PPN (DPP)</span>
-                <span className="font-mono">Rp {formatNominalExcel(calc.dpp)}</span>
-              </div>
-
-              <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                <span>Potongan {calc.pphLabel}</span>
-                <span className="font-mono text-rose-700 dark:text-rose-300 font-semibold">
-                  - Rp {formatNominalExcel(calc.nilaiPph)}
-                </span>
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-1">
-              <div className="flex items-baseline justify-between">
-                <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                  Jumlah Bersih Diterima (Transfer)
-                </span>
-                <span className="text-base sm:text-lg font-mono font-extrabold text-[#0071e3]">
-                  Rp {formatNominalExcel(calc.jumlahBersih)}
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 italic truncate">
-                Terbilang: {terbilang(calc.jumlahBersihRounded)}
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
+        </section>
       )}
 
       {/* =====================================================================
@@ -1992,11 +1987,10 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
               <button
                 type="button"
                 onClick={() => handleUpdateTax({ isPenerimaCustom: !tax.isPenerimaCustom })}
-                className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer shrink-0 ${
-                  tax.isPenerimaCustom
-                    ? "bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300"
-                    : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200/70 dark:hover:bg-slate-700"
-                }`}
+                className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer shrink-0 ${tax.isPenerimaCustom
+                  ? "bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300"
+                  : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200/70 dark:hover:bg-slate-700"
+                  }`}
               >
                 {tax.isPenerimaCustom ? "Mode: Pihak Ketiga" : "Ubah ke Pihak Ketiga"}
               </button>
@@ -2084,13 +2078,12 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
          ===================================================================== */}
       {saveFeedback && (
         <div
-          className={`p-3.5 rounded-2xl border text-xs flex items-center justify-between gap-3 ${
-            saveFeedback.type === "error"
-              ? "bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/70 text-rose-800 dark:text-rose-300"
-              : saveFeedback.type === "success"
+          className={`p-3.5 rounded-2xl border text-xs flex items-center justify-between gap-3 ${saveFeedback.type === "error"
+            ? "bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/70 text-rose-800 dark:text-rose-300"
+            : saveFeedback.type === "success"
               ? "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200"
               : "bg-blue-50 dark:bg-blue-950/50 border-blue-200 dark:border-blue-800/70 text-blue-900 dark:text-blue-200"
-          }`}
+            }`}
         >
           <div className="flex items-center gap-2 font-medium">
             {saveFeedback.type === "error" ? (
@@ -2114,15 +2107,14 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 shadow-2xs">
         <div className="flex items-center gap-3">
           <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              !isSaved
-                ? "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
-                : hasChanges
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${!isSaved
+              ? "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+              : hasChanges
                 ? "bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/70"
                 : !isCloudSynced
-                ? "bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/70"
-                : "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/70"
-            }`}
+                  ? "bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/70"
+                  : "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/70"
+              }`}
           >
             {!isSaved ? (
               <CloudUpload className="w-5 h-5" />
@@ -2137,27 +2129,26 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
               {!isSaved
                 ? `Draft ${spjMeta.shortLabel} belum tersimpan di Cloud`
                 : hasChanges
-                ? "Terdapat perubahan belum diupdate"
-                : !isCloudSynced
-                ? "Tersimpan lokal, belum tersinkron Cloud"
-                : `Terupdate di Cloud (${targetRekapSheetName})${lastCloudSyncTime ? ` · ${lastCloudSyncTime}` : ""}`}
+                  ? "Terdapat perubahan belum diupdate"
+                  : !isCloudSynced
+                    ? "Tersimpan lokal, belum tersinkron Cloud"
+                    : `Terupdate di Cloud (${targetRekapSheetName})${lastCloudSyncTime ? ` · ${lastCloudSyncTime}` : ""}`}
             </span>
             <span
-              className={`text-[10.5px] font-medium px-2 py-0.5 rounded-md ${
-                !isSaved
-                  ? "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
-                  : hasChanges || !isCloudSynced
+              className={`text-[10.5px] font-medium px-2 py-0.5 rounded-md ${!isSaved
+                ? "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                : hasChanges || !isCloudSynced
                   ? "bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border border-amber-200"
                   : "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-200 border border-emerald-200"
-              }`}
+                }`}
             >
               {!isSaved
                 ? "Draft"
                 : hasChanges
-                ? "Perlu Update"
-                : !isCloudSynced
-                ? "Lokal Saja"
-                : "Tersinkron"}
+                  ? "Perlu Update"
+                  : !isCloudSynced
+                    ? "Lokal Saja"
+                    : "Tersinkron"}
             </span>
           </div>
         </div>
