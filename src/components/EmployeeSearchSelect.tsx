@@ -158,6 +158,12 @@ export const EmployeeSearchSelect: React.FC<EmployeeSearchSelectProps> = ({
     [pegawaiList, value]
   );
 
+  const hasExactMatch = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return false;
+    return pegawaiList.some((p) => p.nama.trim().toLowerCase() === q);
+  }, [pegawaiList, searchQuery]);
+
   return (
     <div className="relative w-full" onKeyDown={handleKeyDown}>
       {/* Trigger Box */}
@@ -322,6 +328,21 @@ export const EmployeeSearchSelect: React.FC<EmployeeSearchSelectProps> = ({
                 })
               )}
             </div>
+
+            {/* Custom unregistered name option even when partial matches exist */}
+            {searchQuery.trim() && filteredList.length > 0 && !hasExactMatch && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSelect(searchQuery.trim());
+                  handleClose();
+                }}
+                className="w-full px-3 py-2 text-left text-xs font-medium bg-blue-50/80 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 border-t border-blue-200/80 dark:border-blue-800/70 transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <User className="w-3.5 h-3.5 shrink-0" />
+                <span>Gunakan nama bebas: &ldquo;{searchQuery.trim()}&rdquo;</span>
+              </button>
+            )}
 
             {/* Footer Status */}
             <div className="px-2.5 py-1.5 bg-slate-50/90 dark:bg-slate-800/70 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500">

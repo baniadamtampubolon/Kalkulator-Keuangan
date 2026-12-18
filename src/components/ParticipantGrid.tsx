@@ -18,6 +18,7 @@ import {
   getPrimarySppdParticipant,
   shouldRecommendLampiranSppd,
 } from "@/lib/lampiranSppdHelper";
+import { resolveParticipantJabatan } from "@/lib/participantHelper";
 import { ModalTiket, ModalHotel, ModalRiil, ModalSpjExtra } from "./Modals";
 import { CurrencyInput } from "./CurrencyInput";
 import { EmployeeSearchSelect } from "./EmployeeSearchSelect";
@@ -164,6 +165,12 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
     );
     const found = pegawaiList.find((p) => p.nama === nama);
     if (found) {
+      const resolvedJabatan = resolveParticipantJabatan({
+        nama: found.nama,
+        currentJabatan: existingRow?.jabatan,
+        matchedPegawai: found,
+        overwriteMatchedJabatan: true,
+      });
       const isOfficial =
         found.jabatan?.toLowerCase().includes("inspektur") ||
         found.jabatan?.toLowerCase().includes("kepala") ||
@@ -181,13 +188,18 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
           nama: found.nama,
           nip: found.nip,
           golongan: found.golongan,
-          jabatan: found.jabatan,
+          jabatan: resolvedJabatan,
           isPejabat: isOfficial,
           nomorSt: defaultSt,
         },
         keepUsing30 ? { forceRecalcPenginapan30: true } : undefined
       );
     } else {
+      const trimmedName = (nama || "").trim();
+      const resolvedJabatan = resolveParticipantJabatan({
+        nama: trimmedName,
+        currentJabatan: existingRow?.jabatan,
+      });
       handleUpdateRow(
         id,
         {
@@ -195,9 +207,11 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
           nama: nama || "",
           nip: "",
           golongan: "",
-          jabatan: "",
+          jabatan: resolvedJabatan,
           isPejabat: false,
-          nomorSt: "",
+          nomorSt: trimmedName
+            ? existingRow?.nomorSt || header.nomorStStaff || header.nomorStMaster || ""
+            : "",
         },
         keepUsing30 ? { forceRecalcPenginapan30: true } : undefined
       );
@@ -282,7 +296,7 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
       kodeNama: "",
       nip: "",
       golongan: "",
-      jabatan: "",
+      jabatan: lastRow.jabatan || "",
       isPejabat: false,
       penginapan30: 0,
       usePenginapan30: false,
@@ -701,18 +715,25 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
                 </td>
 
                 {/* Gol / Jabatan */}
-                <td className="p-2 w-44 min-w-[170px]">
-                  {row.nama ? (
+                <td className="p-2 w-48 min-w-[185px]">
+                  {row.nama || row.namaExternal || row.jabatan ? (
                     <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
-                        {row.golongan || "—"}
-                      </span>
-                      <span className="text-[11px] text-slate-600 dark:text-slate-300 truncate max-w-[110px]" title={row.jabatan}>
-                        {row.jabatan || "Pelaksana"}
-                      </span>
+                      {row.golongan && (
+                        <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 shrink-0">
+                          {row.golongan}
+                        </span>
+                      )}
+                      <input
+                        type="text"
+                        value={row.jabatan || ""}
+                        onChange={(e) => handleUpdateRow(row.id, { jabatan: e.target.value })}
+                        placeholder="Staf"
+                        className="input-glass w-full h-8 px-2 text-[11px] font-normal text-slate-700 dark:text-slate-200 min-w-[110px]"
+                        title="Jabatan peserta (default 'Staf' jika belum terdaftar, bisa diketik/ubah bebas)"
+                      />
                     </div>
                   ) : (
-                    <span className="text-slate-300 italic text-[11px]">—</span>
+                    <span className="text-slate-300 dark:text-slate-600 italic text-[11px]">—</span>
                   )}
                 </td>
 
@@ -1619,8 +1640,15 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
           isOpen={true}
           onClose={() => setModalSpjRow(null)}
           onSave={(data) => {
+            const nextJabatan = data.namaExternal?.trim()
+              ? resolveParticipantJabatan({
+                  nama: data.namaExternal,
+                  currentJabatan: modalSpjRow.jabatan,
+                })
+              : modalSpjRow.jabatan;
             handleUpdateRow(modalSpjRow.id, {
               namaExternal: data.namaExternal,
+              jabatan: nextJabatan,
               sewaKendaraan: data.sewaKendaraan,
               taksiBandara: data.taksiBandara,
               biayaReschedule: data.biayaReschedule,

@@ -50,6 +50,10 @@ import {
   updateMemoNumberWithDate,
 } from "@/lib/calc";
 import { getMemoAssignStatus } from "@/lib/memoHelper";
+import {
+  DEFAULT_UNREGISTERED_JABATAN,
+  resolveParticipantJabatan,
+} from "@/lib/participantHelper";
 import { terbilang } from "@/lib/terbilang";
 import {
   ClipboardPaste,
@@ -428,10 +432,17 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
     const matchedPegawai = pegawaiList.find(
       (p) => p.nama.trim().toLowerCase() === nama.trim().toLowerCase()
     );
+    if (nama.trim() !== "") {
+      current.jabatan = resolveParticipantJabatan({
+        nama,
+        currentJabatan: current.jabatan,
+        matchedPegawai,
+        overwriteMatchedJabatan:
+          current.jabatan.trim() === "" ||
+          current.jabatan.trim() === DEFAULT_UNREGISTERED_JABATAN,
+      });
+    }
     if (matchedPegawai) {
-      if (!current.jabatan) {
-        current.jabatan = matchedPegawai.jabatan;
-      }
       if (matchedPegawai.golongan?.startsWith("IV")) {
         current.pphPercent = 15;
         delete current.pphAmount;
@@ -483,6 +494,7 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
     const duplicated: SkTimMemberRow = {
       ...last,
       id: `sktim-${Date.now()}-${skTimMembers.length + 1}`,
+      nama: "",
     };
     handleUpdateSkTimMembers([...skTimMembers, duplicated]);
   };
