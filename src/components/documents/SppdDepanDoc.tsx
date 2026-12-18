@@ -5,7 +5,10 @@ import { HeaderData, ParticipantRow, Pegawai, ActiveUhKey } from "@/lib/types";
 import { Printer, Edit3, RotateCcw } from "lucide-react";
 import { getPangkatByGolongan } from "@/data/pangkatGolongan";
 import { formatPerdinOrDiklatText, isDiklatUhActive } from "@/lib/diklatHelper";
-import { getPrimarySppdParticipant } from "@/lib/lampiranSppdHelper";
+import {
+  formatLampiranSppdPengikutText,
+  getPrimarySppdParticipant,
+} from "@/lib/lampiranSppdHelper";
 import { PrintAutoFitSheet } from "./PrintAutoFitSheet";
 
 interface SppdDepanDocProps {
@@ -93,6 +96,7 @@ export const SppdDepanDoc: React.FC<SppdDepanDocProps> = ({
   const isDiklatMode = isDiklatUhActive(activeUh, rows);
   const isLampiranMode = Boolean(header.enableLampiranSppd);
   const primaryRow = getPrimarySppdParticipant(rows) || rows[0];
+  const pengikutText = formatLampiranSppdPengikutText(rows, header);
 
   const displayedRows = isLampiranMode
     ? [primaryRow]
@@ -590,7 +594,7 @@ export const SppdDepanDoc: React.FC<SppdDepanDocProps> = ({
                   </div>
                 </div>
 
-                {/* ROW 8: Pengikut (Dikosongkan sesuai permintaan) */}
+                {/* ROW 8: Pengikut */}
                 <div className="flex border-b border-black py-2">
                   <div className="w-8 shrink-0 text-left font-normal">8</div>
                   <div className="w-56 shrink-0 text-left pr-2 space-y-1">
@@ -606,8 +610,20 @@ export const SppdDepanDoc: React.FC<SppdDepanDocProps> = ({
                     </div>
                     <div className="flex w-full">
                       <span className="w-4 shrink-0">:</span>
-                      <div className="w-[42%] shrink-0"></div>
-                      <div className="flex-1 min-w-0"></div>
+                      {pengikutText ? (
+                        <div
+                          className="flex-1 min-w-0"
+                          contentEditable={isEditMode}
+                          suppressContentEditableWarning
+                        >
+                          {pengikutText}
+                        </div>
+                      ) : (
+                        <>
+                          <div className="w-[42%] shrink-0"></div>
+                          <div className="flex-1 min-w-0"></div>
+                        </>
+                      )}
                     </div>
                     <div className="flex w-full">
                       <span className="w-4 shrink-0">:</span>

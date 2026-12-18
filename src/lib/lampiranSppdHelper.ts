@@ -97,3 +97,28 @@ export function formatLampiranSppdNarrative(
     ? "Melaksanakan Pendidikan dan Pelatihan Kedinasan"
     : "Melakukan Perjalanan Dinas Jabatan";
 }
+
+/**
+ * Mengembalikan jumlah pengikut (selain pelaksana utama ke-1) saat Lampiran SPPD aktif.
+ */
+export function getLampiranSppdFollowerCount(
+  rows: ParticipantRow[],
+  header: HeaderData
+): number {
+  const allRows = buildLampiranSppdRows(rows, header);
+  return Math.max(0, allRows.length - 1);
+}
+
+/**
+ * Menghasilkan teks poin nomor 8 (Pengikut) pada SPPD Depan saat Lampiran SPPD aktif.
+ * Contoh: total 11 pelaksana (1 utama + 10 pengikut) -> "Terlampir 10 orang dkk".
+ */
+export function formatLampiranSppdPengikutText(
+  rows: ParticipantRow[],
+  header: HeaderData
+): string {
+  if (!header.enableLampiranSppd) return "";
+  const followerCount = getLampiranSppdFollowerCount(rows, header);
+  if (followerCount <= 0) return "";
+  return `Terlampir ${followerCount} orang dkk`;
+}
