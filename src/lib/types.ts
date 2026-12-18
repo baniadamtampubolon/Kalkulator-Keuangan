@@ -254,9 +254,10 @@ export interface HeaderData {
   noSpby?: string;
   jenisPengajuan?: "RENCANA" | "RAMPUNG" | "MERAMPUNGKAN";
   noSpm?: string;
-  jenisPerdin?: "Perdin Jabodetabekdung" | "Perdin Luar Kota" | "Perdin Luar Negeri";
+  jenisPerdin?: "Perdin Jabodetabekdung" | "Perdin Luar Kota" | "Perdin Dalam Kota" | "Perdin Luar Negeri";
   berangkatDari?: string;
   enableLampiranSppd?: boolean;
+  nominatifTemplate?: "standar" | "dalam_kota";
   printSplitPrefs?: Partial<
     Record<
       "nominatif" | "lampiranSppd" | "skTim" | "nominatifPengadaan" | "memoTransfer",

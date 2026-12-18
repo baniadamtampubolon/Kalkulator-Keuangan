@@ -11,6 +11,14 @@ import {
   PrintPaginationControl,
   usePrintSplitState,
 } from "./PrintPaginationControl";
+import {
+  NominatifTemplateMode,
+  computeDalamKotaRowAmounts,
+  formatDalamKotaGolongan,
+  formatDalamKotaRupiah,
+  resolveNominatifTemplate,
+  summarizeDalamKotaRows,
+} from "@/lib/nominatifDalamKotaHelper";
 
 interface NominatifDocProps {
   header: HeaderData;
@@ -32,12 +40,30 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
 }) => {
   const [isEditMode, setIsEditMode] = useState(false);
   const [renderKey, setRenderKey] = useState(0);
+  const [localTemplateOverride, setLocalTemplateOverride] = useState<
+    NominatifTemplateMode | undefined
+  >(undefined);
   const { config: splitConfig, updateConfig: updateSplitConfig } = usePrintSplitState(
     "nominatif",
     header,
     setHeader
   );
   const rowChunks = paginateItems(rows, splitConfig.enabled, splitConfig.rowsPerPage);
+  const templateMode = resolveNominatifTemplate(
+    header,
+    setHeader ? undefined : localTemplateOverride
+  );
+  const isDalamKotaTemplate = templateMode === "dalam_kota";
+
+  const handleSelectTemplate = (mode: NominatifTemplateMode) => {
+    setLocalTemplateOverride(mode);
+    if (setHeader) {
+      setHeader((prev) => ({
+        ...prev,
+        nominatifTemplate: mode,
+      }));
+    }
+  };
 
   // Format dates helper
   const formatDateIndo = (dStr: string) => {
@@ -88,6 +114,7 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
   const totalBelanjaBahan = rows.reduce((acc, r) => acc + (r.belanjaBahan || 0), 0);
 
   const grandTotal = rows.reduce((acc, r) => acc + (r.totalJumlah || 0), 0);
+  const dalamKotaTotals = summarizeDalamKotaRows(rows);
 
   const showUhBiasa = Boolean(activeUh?.uhBiasa || totalUhBiasa > 0);
   const showUhBiasa60 = Boolean(activeUh?.uhBiasa60 || totalUhBiasa60 > 0);
@@ -152,8 +179,97 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
     ? `DAFTAR NOMINATIF PENDIDIKAN DAN PELATIHAN DI ${lokasiTujuanFull}`
     : `DAFTAR NOMINATIF PERJALANAN DINAS DI ${lokasiTujuanFull}`;
 
+  const dalamKotaSubtitle = ketKegiatanNominatif
+    ? ketKegiatanNominatif.toLowerCase().includes("tanggal")
+      ? ketKegiatanNominatif
+      : `${ketKegiatanNominatif} pada Tanggal ${formatDateIndo(rows[0]?.tanggalMulai || header.tanggalSpd)} di ${lokasiTujuanFull}`
+    : isDiklatMode
+    ? `Pendidikan dan Pelatihan di ${lokasiTujuanFull}`
+    : `Perjalanan Dinas Dalam Kota di ${lokasiTujuanFull}`;
+
+  const activeGrandTotal = isDalamKotaTemplate
+    ? dalamKotaTotals.grandTotal
+    : grandTotal;
+
   const handleResetCanvas = () => {
     setRenderKey((prev) => prev + 1);
+  };
+
+  const renderSignaturesAndTerbilang = () => {
+    const bendaharaRaw = header.bendahara || "Raka Panji Wibowo, NIP. 19950408202012 1 001";
+    const bendaharaNama = bendaharaRaw.includes("NIP")
+      ? bendaharaRaw.substring(0, bendaharaRaw.indexOf("NIP")).replace(/,\s*$/, "").trim()
+      : bendaharaRaw.split(",")[0].trim() || "Raka Panji Wibowo";
+    const bendaharaNip = bendaharaRaw.includes("NIP")
+      ? bendaharaRaw.substring(bendaharaRaw.indexOf("NIP")).trim()
+      : "NIP. 19950408202012 1 001";
+
+    const ppkNama = header.ppkNama || "Arif Wibowo, S.H., M.H.";
+    const ppkNip = header.ppkNip
+      ? header.ppkNip.startsWith("NIP")
+        ? header.ppkNip
+        : `NIP. ${header.ppkNip}`
+      : "NIP. 19830124200801 1 006";
+
+    const penanggungJawabNama = header.penanggungJawabNama || "Reni Sutaryo, S.Si., M.Adm.Pemb";
+    const penanggungJawabNip = header.penanggungJawabNip
+      ? header.penanggungJawabNip.startsWith("NIP")
+        ? header.penanggungJawabNip
+        : `NIP. ${header.penanggungJawabNip}`
+      : "NIP. 19791126200604 2 014";
+
+    return (
+      <>
+        <div className="pt-2 text-xs font-sans">
+          <p className="font-semibold text-black">
+            Terbilang : &nbsp;
+            <span className="italic font-normal">
+              {terbilang(activeGrandTotal).toLowerCase()}
+            </span>
+          </p>
+        </div>
+
+        <div className="pt-8 pb-4">
+          <div className="grid grid-cols-3 gap-6 text-xs font-sans px-4">
+            {/* Left: Pejabat Pembuat Komitmen */}
+            <div className="space-y-16 text-left">
+              <div className="space-y-0.5">
+                <p>Mengetahui/ Menyetujui</p>
+                <p className="font-semibold">Pejabat Pembuat Komitmen</p>
+              </div>
+              <div className="space-y-0.5">
+                <p className="font-semibold">{ppkNama}</p>
+                <p className="font-mono text-[11px]">{ppkNip}</p>
+              </div>
+            </div>
+
+            {/* Center: Bendahara Pengeluaran */}
+            <div className="space-y-16 text-left">
+              <div className="space-y-0.5">
+                <p>Bendahara Pengeluaran,</p>
+                <p className="invisible font-semibold">-</p>
+              </div>
+              <div className="space-y-0.5">
+                <p className="font-semibold">{bendaharaNama}</p>
+                <p className="font-mono text-[11px]">{bendaharaNip}</p>
+              </div>
+            </div>
+
+            {/* Right: Penanggung Jawab Kegiatan */}
+            <div className="space-y-16 text-left">
+              <div className="space-y-0.5">
+                <p>Penanggung Jawab Kegiatan,</p>
+                <p className="invisible font-semibold">-</p>
+              </div>
+              <div className="space-y-0.5">
+                <p className="font-semibold">{penanggungJawabNama}</p>
+                <p className="font-mono text-[11px]">{penanggungJawabNip}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </>
+    );
   };
 
   return (
@@ -180,13 +296,29 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
             }
             .print-page-landscape table {
               font-family: Tahoma, 'Segoe UI', Geneva, Verdana, sans-serif !important;
-              font-size: ${isVeryDense ? "6.5pt" : isDense ? "7.2pt" : "8pt"} !important;
+              font-size: ${
+                isDalamKotaTemplate
+                  ? "9pt"
+                  : isVeryDense
+                  ? "6.5pt"
+                  : isDense
+                  ? "7.2pt"
+                  : "8pt"
+              } !important;
               line-height: 1.15 !important;
             }
             .print-page-landscape th,
             .print-page-landscape td {
               font-family: Tahoma, 'Segoe UI', Geneva, Verdana, sans-serif !important;
-              padding: ${isVeryDense ? "1px 1.5px" : isDense ? "1.5px 2px" : "2px 3px"} !important;
+              padding: ${
+                isDalamKotaTemplate
+                  ? "4px 5px"
+                  : isVeryDense
+                  ? "1px 1.5px"
+                  : isDense
+                  ? "1.5px 2px"
+                  : "2px 3px"
+              } !important;
             }
             .print-page-landscape td.tabular-nums,
             .print-page-landscape td.text-right,
@@ -204,13 +336,29 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
           }
           .autofit-measurer-host .print-page-landscape table {
             font-family: Tahoma, 'Segoe UI', Geneva, Verdana, sans-serif !important;
-            font-size: ${isVeryDense ? "6.5pt" : isDense ? "7.2pt" : "8pt"} !important;
+            font-size: ${
+              isDalamKotaTemplate
+                ? "9pt"
+                : isVeryDense
+                ? "6.5pt"
+                : isDense
+                ? "7.2pt"
+                : "8pt"
+            } !important;
             line-height: 1.15 !important;
           }
           .autofit-measurer-host .print-page-landscape th,
           .autofit-measurer-host .print-page-landscape td {
             font-family: Tahoma, 'Segoe UI', Geneva, Verdana, sans-serif !important;
-            padding: ${isVeryDense ? "1px 1.5px" : isDense ? "1.5px 2px" : "2px 3px"} !important;
+            padding: ${
+              isDalamKotaTemplate
+                ? "4px 5px"
+                : isVeryDense
+                ? "1px 1.5px"
+                : isDense
+                ? "1.5px 2px"
+                : "2px 3px"
+            } !important;
           }
           .autofit-measurer-host .print-page-landscape td.tabular-nums,
           .autofit-measurer-host .print-page-landscape td.text-right,
@@ -236,10 +384,12 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
         <div>
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              Dokumen 3: Daftar Nominatif Rencana Kegiatan
+              {isDalamKotaTemplate
+                ? "Dokumen 3: Daftar Nominatif (Perdin Dalam Kota)"
+                : "Dokumen 3: Daftar Nominatif Rencana Kegiatan"}
             </h3>
             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-              A4 Landscape Auto-Fit ({totalColumns} Kolom
+              A4 Landscape ({isDalamKotaTemplate ? "Template Dalam Kota" : `${totalColumns} Kolom`}
               {rowChunks.length > 1 ? ` • ${rowChunks.length} Halaman` : ""})
             </span>
           </div>
@@ -251,6 +401,35 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* Template Mode Switcher: Standar vs Perdin Dalam Kota */}
+          <div
+            className="flex items-center gap-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 p-1"
+            title="Pilih format tabel Daftar Nominatif"
+          >
+            <button
+              type="button"
+              onClick={() => handleSelectTemplate("standar")}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                !isDalamKotaTemplate
+                  ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm border border-slate-200 dark:border-slate-600"
+                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              Standar
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTemplate("dalam_kota")}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                isDalamKotaTemplate
+                  ? "bg-[#0071e3] text-white shadow-sm"
+                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              Dalam Kota
+            </button>
+          </div>
+
           <PrintPaginationControl
             docKey="nominatif"
             config={splitConfig}
@@ -327,10 +506,12 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
               {/* Document Title Header */}
               <div className="text-center space-y-1 px-2" style={{ fontFamily: "Tahoma, Geneva, sans-serif" }}>
                 <h1 className="text-xs md:text-sm font-black tracking-wide uppercase text-black">
-                  DAFTAR NOMINATIF RENCANA KEGIATAN
+                  {isDalamKotaTemplate
+                    ? "DAFTAR NOMINATIF"
+                    : "DAFTAR NOMINATIF RENCANA KEGIATAN"}
                 </h1>
                 <p className="text-[9.5px] md:text-[10.5px] font-bold text-black max-w-4xl mx-auto leading-tight">
-                  {subtitleText}
+                  {isDalamKotaTemplate ? dalamKotaSubtitle : subtitleText}
                 </p>
                 {chunk.totalPages > 1 && (
                   <p className="text-[9px] font-semibold text-black">
@@ -341,6 +522,98 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
 
         {/* Dynamic Auto-Fitting Table */}
         <div className="w-full overflow-x-auto pt-1">
+          {isDalamKotaTemplate ? (
+            <table
+              className="w-full table-fixed border border-black border-collapse text-[10px] leading-snug"
+              style={{ fontFamily: "Tahoma, Geneva, sans-serif" }}
+            >
+              <colgroup>
+                <col className="w-[4%]" />
+                <col className="w-[23%]" />
+                <col className="w-[6%]" />
+                <col className="w-[11%]" />
+                <col className="w-[11%]" />
+                <col className="w-[23%]" />
+                <col className="w-[11%]" />
+                <col className="w-[11%]" />
+              </colgroup>
+              <thead>
+                <tr
+                  className="font-bold border-b border-black text-center text-black"
+                  style={{
+                    backgroundColor: "#d9d9d9",
+                    WebkitPrintColorAdjust: "exact",
+                    printColorAdjust: "exact",
+                  }}
+                >
+                  <th className="border border-black px-1.5 py-1.5 align-middle">No</th>
+                  <th className="border border-black px-2 py-1.5 align-middle">Nama</th>
+                  <th className="border border-black px-1.5 py-1.5 align-middle">Gol</th>
+                  <th className="border border-black px-2 py-1.5 align-middle">Uang Harian</th>
+                  <th className="border border-black px-2 py-1.5 align-middle">Transport</th>
+                  <th className="border border-black px-2 py-1.5 align-middle">Keterangan</th>
+                  <th colSpan={2} className="border border-black px-2 py-1.5 align-middle">
+                    Tanda Tangan
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {chunk.items.map((row, idx) => {
+                  const globalNo = chunk.startIndex + idx + 1;
+                  const isOddRow = globalNo % 2 === 1;
+                  const amounts = computeDalamKotaRowAmounts(row);
+
+                  return (
+                    <tr key={row.id} className="border-b border-black text-black">
+                      <td className="border border-black px-1.5 py-2 text-center align-middle">
+                        {globalNo}
+                      </td>
+                      <td className="border border-black px-2 py-2 text-left align-middle">
+                        {row.nama || "—"}
+                      </td>
+                      <td className="border border-black px-1.5 py-2 text-center align-middle">
+                        {formatDalamKotaGolongan(row.golongan) || "\u00A0"}
+                      </td>
+                      <td className="border border-black px-2 py-2 text-center align-middle whitespace-nowrap tabular-nums">
+                        {formatDalamKotaRupiah(amounts.uangHarian)}
+                      </td>
+                      <td className="border border-black px-2 py-2 text-center align-middle whitespace-nowrap tabular-nums">
+                        {formatDalamKotaRupiah(amounts.transport)}
+                      </td>
+                      <td className="border border-black px-2 py-2 text-left align-middle">
+                        {"\u00A0"}
+                      </td>
+                      <td className="border border-black px-1.5 pt-1 pb-2 text-left align-top text-[9px] leading-none">
+                        {isOddRow ? globalNo : "\u00A0"}
+                      </td>
+                      <td className="border border-black px-1.5 pt-1 pb-2 text-left align-top text-[9px] leading-none">
+                        {!isOddRow ? globalNo : "\u00A0"}
+                      </td>
+                    </tr>
+                  );
+                })}
+
+                {chunk.isLastPage && (
+                  <tr className="font-bold border-t border-black bg-white text-black">
+                    <td
+                      colSpan={3}
+                      className="border border-black px-2 py-1.5 text-center font-bold uppercase tracking-wider"
+                    >
+                      JUMLAH
+                    </td>
+                    <td className="border border-black px-2 py-1.5 text-center whitespace-nowrap tabular-nums">
+                      {formatDalamKotaRupiah(dalamKotaTotals.totalUangHarian)}
+                    </td>
+                    <td className="border border-black px-2 py-1.5 text-center whitespace-nowrap tabular-nums">
+                      {formatDalamKotaRupiah(dalamKotaTotals.totalTransport)}
+                    </td>
+                    <td className="border border-black px-2 py-1.5" />
+                    <td colSpan={2} className="border border-black px-2 py-1.5" />
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          ) : (
           <table className="w-full border border-black border-collapse text-[8.5px] md:text-[9px] leading-tight" style={{ fontFamily: "Tahoma, Geneva, sans-serif" }}>
             <thead>
               <tr className="font-bold border-b border-black text-center bg-white text-black">
@@ -636,88 +909,11 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
               )}
             </tbody>
           </table>
+          )}
         </div>
 
         {/* Terbilang Grand Total & Signatures (rendered on final page only) */}
-        {chunk.isLastPage && (
-        <>
-        <div className="pt-2 text-xs font-sans">
-          <p className="font-semibold text-black">
-            Terbilang : &nbsp;
-            <span className="italic font-normal">
-              {terbilang(grandTotal).toLowerCase()}
-            </span>
-          </p>
-        </div>
-
-        {/* Signatures Section: 3 Columns (Kiri: PPK, Tengah: Bendahara, Kanan: Penanggung Jawab Kegiatan) */}
-        {(() => {
-          const bendaharaRaw = header.bendahara || "Raka Panji Wibowo, NIP. 19950408202012 1 001";
-          const bendaharaNama = bendaharaRaw.includes("NIP")
-            ? bendaharaRaw.substring(0, bendaharaRaw.indexOf("NIP")).replace(/,\s*$/, "").trim()
-            : bendaharaRaw.split(",")[0].trim() || "Raka Panji Wibowo";
-          const bendaharaNip = bendaharaRaw.includes("NIP")
-            ? bendaharaRaw.substring(bendaharaRaw.indexOf("NIP")).trim()
-            : "NIP. 19950408202012 1 001";
-
-          const ppkNama = header.ppkNama || "Arif Wibowo, S.H., M.H.";
-          const ppkNip = header.ppkNip
-            ? header.ppkNip.startsWith("NIP")
-              ? header.ppkNip
-              : `NIP. ${header.ppkNip}`
-            : "NIP. 19830124200801 1 006";
-
-          const penanggungJawabNama = header.penanggungJawabNama || "Reni Sutaryo, S.Si., M.Adm.Pemb";
-          const penanggungJawabNip = header.penanggungJawabNip
-            ? header.penanggungJawabNip.startsWith("NIP")
-              ? header.penanggungJawabNip
-              : `NIP. ${header.penanggungJawabNip}`
-            : "NIP. 19791126200604 2 014";
-
-          return (
-            <div className="pt-8 pb-4">
-              <div className="grid grid-cols-3 gap-6 text-xs font-sans px-4">
-                {/* Left: Pejabat Pembuat Komitmen */}
-                <div className="space-y-16 text-left">
-                  <div className="space-y-0.5">
-                    <p>Mengetahui/ Menyetujui</p>
-                    <p className="font-semibold">Pejabat Pembuat Komitmen</p>
-                  </div>
-                  <div className="space-y-0.5">
-                    <p className="font-semibold">{ppkNama}</p>
-                    <p className="font-mono text-[11px]">{ppkNip}</p>
-                  </div>
-                </div>
-
-                {/* Center: Bendahara Pengeluaran */}
-                <div className="space-y-16 text-left">
-                  <div className="space-y-0.5">
-                    <p>Bendahara Pengeluaran,</p>
-                    <p className="invisible font-semibold">-</p>
-                  </div>
-                  <div className="space-y-0.5">
-                    <p className="font-semibold">{bendaharaNama}</p>
-                    <p className="font-mono text-[11px]">{bendaharaNip}</p>
-                  </div>
-                </div>
-
-                {/* Right: Penanggung Jawab Kegiatan */}
-                <div className="space-y-16 text-left">
-                  <div className="space-y-0.5">
-                    <p>Penanggung Jawab Kegiatan,</p>
-                    <p className="invisible font-semibold">-</p>
-                  </div>
-                  <div className="space-y-0.5">
-                    <p className="font-semibold">{penanggungJawabNama}</p>
-                    <p className="font-mono text-[11px]">{penanggungJawabNip}</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-        </>
-        )}
+        {chunk.isLastPage && renderSignaturesAndTerbilang()}
             </div>
           </PrintAutoFitSheet>
         ))}

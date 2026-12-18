@@ -224,6 +224,28 @@ export const HeaderForm: React.FC<HeaderFormProps> = ({
       });
       return;
     }
+    // Saat MAK 524113 (Perdin Dalam Kota) dipilih, otomatis arahkan Jenis Perdin ke Perdin Dalam Kota
+    if (field === "nomorMak" && typeof value === "string") {
+      const cleanedMak = value.trim();
+      setHeader((prev) => ({
+        ...prev,
+        nomorMak: value,
+        ...(cleanedMak === "524113"
+          ? { jenisPerdin: "Perdin Dalam Kota", nominatifTemplate: undefined }
+          : prev.jenisPerdin === "Perdin Dalam Kota"
+          ? { jenisPerdin: "Perdin Luar Kota", nominatifTemplate: undefined }
+          : {}),
+      }));
+      return;
+    }
+    if (field === "jenisPerdin") {
+      setHeader((prev) => ({
+        ...prev,
+        [field]: value,
+        nominatifTemplate: undefined,
+      }));
+      return;
+    }
     setHeader((prev) => ({ ...prev, [field]: value }));
   };
 
@@ -1012,13 +1034,14 @@ export const HeaderForm: React.FC<HeaderFormProps> = ({
                   onChange={(e) =>
                     handleChange(
                       "jenisPerdin",
-                      e.target.value as "Perdin Jabodetabekdung" | "Perdin Luar Kota" | "Perdin Luar Negeri"
+                      e.target.value as "Perdin Jabodetabekdung" | "Perdin Luar Kota" | "Perdin Dalam Kota" | "Perdin Luar Negeri"
                     )
                   }
                   className="input-human w-full h-9.5 px-3 font-semibold text-slate-800 dark:text-slate-200 cursor-pointer"
                 >
                   <option value="Perdin Luar Kota">Perdin Luar Kota (Standar Tarif SBM)</option>
-                  <option value="Perdin Jabodetabekdung">Perdin Jabodetabek & Bandung (Lokal)</option>
+                  <option value="Perdin Dalam Kota">Perdin Dalam Kota (MAK 524113)</option>
+                  <option value="Perdin Jabodetabekdung">Perdin Jabodetabek &amp; Bandung (Lokal)</option>
                   <option value="Perdin Luar Negeri">Perdin Luar Negeri</option>
                 </select>
               </div>

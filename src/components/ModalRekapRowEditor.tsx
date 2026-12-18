@@ -381,6 +381,7 @@ const ModalRekapRowEditorDialog: React.FC<ModalRekapRowEditorProps> = ({
                     className="input-glass w-full h-8 px-2 text-xs cursor-pointer"
                   >
                     <option value="Perdin Luar Kota">Perdin Luar Kota</option>
+                    <option value="Perdin Dalam Kota">Perdin Dalam Kota</option>
                     <option value="Perdin Jabodetabekdung">Perdin Jabodetabekdung</option>
                     <option value="Perdin Luar Negeri">Perdin Luar Negeri</option>
                   </select>
