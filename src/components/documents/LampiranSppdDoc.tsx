@@ -8,9 +8,15 @@ import {
 } from "@/lib/lampiranSppdHelper";
 import { Printer, Edit3, RotateCcw } from "lucide-react";
 import { PrintAutoFitSheet } from "./PrintAutoFitSheet";
+import { paginateItems } from "@/lib/printPaginationHelper";
+import {
+  PrintPaginationControl,
+  usePrintSplitState,
+} from "./PrintPaginationControl";
 
 interface LampiranSppdDocProps {
   header: HeaderData;
+  setHeader?: React.Dispatch<React.SetStateAction<HeaderData>>;
   rows: ParticipantRow[];
   activeUh?: Record<ActiveUhKey, boolean>;
   isBundleMode?: boolean;
@@ -18,12 +24,18 @@ interface LampiranSppdDocProps {
 
 export const LampiranSppdDoc: React.FC<LampiranSppdDocProps> = ({
   header,
+  setHeader,
   rows,
   activeUh,
   isBundleMode = false,
 }) => {
   const [isEditMode, setIsEditMode] = useState(false);
   const [renderKey, setRenderKey] = useState(0);
+  const { config: splitConfig, updateConfig: updateSplitConfig } = usePrintSplitState(
+    "lampiranSppd",
+    header,
+    setHeader
+  );
 
   if (!rows || rows.length === 0) {
     return (
@@ -45,6 +57,11 @@ export const LampiranSppdDoc: React.FC<LampiranSppdDocProps> = ({
   };
 
   const lampiranRows = buildLampiranSppdRows(rows, header);
+  const pageChunks = paginateItems(
+    lampiranRows,
+    splitConfig.enabled,
+    splitConfig.rowsPerPage
+  );
   const narrativeText = formatLampiranSppdNarrative(header, rows, activeUh);
 
   const ppkNama = header.ppkNama || "Arif Wibowo, S.H., M.H.";
@@ -111,7 +128,8 @@ export const LampiranSppdDoc: React.FC<LampiranSppdDocProps> = ({
               Dokumen 7: Lampiran SPPD (Lampiran IV PER-22/PB/2013)
             </h3>
             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-              A4 Landscape ({lampiranRows.length} Pelaksana)
+              A4 Landscape ({lampiranRows.length} Pelaksana
+              {pageChunks.length > 1 ? ` • ${pageChunks.length} Halaman` : ""})
             </span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -119,7 +137,14 @@ export const LampiranSppdDoc: React.FC<LampiranSppdDocProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <PrintPaginationControl
+            docKey="lampiranSppd"
+            config={splitConfig}
+            onChange={updateSplitConfig}
+            totalItems={lampiranRows.length}
+            totalPages={pageChunks.length}
+          />
           <button
             type="button"
             onClick={() => setIsEditMode(!isEditMode)}
@@ -165,22 +190,25 @@ export const LampiranSppdDoc: React.FC<LampiranSppdDocProps> = ({
         </div>
       )}
 
-      {/* Landscape Printable Sheet */}
-      <PrintAutoFitSheet
-        orientation="landscape"
-        printableWidthMm={277}
-        printableHeightMm={188}
-        isBundleMode={isBundleMode}
-        noBreakAfter={true}
-      >
-        <div
-          style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
-          contentEditable={isEditMode}
-          suppressContentEditableWarning={true}
-          className={`print-page print-page-lampiran-sppd bg-white text-black px-6 py-6 md:px-8 md:py-7 rounded-2xl shadow-md border border-slate-200 mx-auto max-w-[1140px] text-[9.5px] leading-snug space-y-2.5 transition-all ${
-            isEditMode ? "ring-2 ring-slate-300 ring-offset-2" : ""
-          }`}
-        >
+      {/* Landscape Printable Sheets */}
+      <div className="space-y-8">
+        {pageChunks.map((chunk) => (
+          <PrintAutoFitSheet
+            key={chunk.pageIndex}
+            orientation="landscape"
+            printableWidthMm={277}
+            printableHeightMm={188}
+            isBundleMode={isBundleMode}
+            noBreakAfter={chunk.isLastPage}
+          >
+            <div
+              style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
+              contentEditable={isEditMode}
+              suppressContentEditableWarning={true}
+              className={`print-page print-page-lampiran-sppd bg-white text-black px-6 py-6 md:px-8 md:py-7 rounded-2xl shadow-md border border-slate-200 mx-auto max-w-[1140px] text-[9.5px] leading-snug space-y-2.5 transition-all ${
+                isEditMode ? "ring-2 ring-slate-300 ring-offset-2" : ""
+              }`}
+            >
           {/* Top Header Grid (Left Agency + Narrative vs Right Regulation + Meta) */}
           <div className="flex justify-between items-start gap-6">
             {/* Left Block */}
@@ -221,7 +249,9 @@ export const LampiranSppdDoc: React.FC<LampiranSppdDocProps> = ({
                   <tr>
                     <td className="w-[84px] py-[1px]">Lembar Ke</td>
                     <td className="w-[14px] text-center py-[1px]">:</td>
-                    <td className="py-[1px]">1</td>
+                    <td className="py-[1px]">
+                      {chunk.totalPages > 1 ? `${chunk.pageIndex + 1} / ${chunk.totalPages}` : "1"}
+                    </td>
                   </tr>
                   <tr>
                     <td className="py-[1px]">Kode No</td>
@@ -314,7 +344,7 @@ export const LampiranSppdDoc: React.FC<LampiranSppdDocProps> = ({
               </tr>
             </thead>
             <tbody>
-              {lampiranRows.map((row) => (
+              {chunk.items.map((row) => (
                 <tr key={row.id} className="align-middle">
                   <td className="border border-black px-1 py-[2.5px] text-center whitespace-nowrap">
                     {row.kodeNomor}
@@ -354,18 +384,22 @@ export const LampiranSppdDoc: React.FC<LampiranSppdDocProps> = ({
             </tbody>
           </table>
 
-          {/* Bottom-Right PPK Signature Block */}
-          <div className="pt-5 pb-1 flex justify-end">
-            <div className="w-[260px] text-left text-[9.5px] leading-snug text-black">
-              <p className="font-bold">Pejabat Pembuat Komitmen</p>
-              <p className="font-bold">{unitKerjaUpper}</p>
-              <div className="h-14" />
-              <p className="font-bold underline">{ppkNama}</p>
-              <p className="font-bold">{ppkNipDisplay}</p>
+          {/* Bottom-Right PPK Signature Block (final page only) */}
+          {chunk.isLastPage && (
+            <div className="pt-5 pb-1 flex justify-end">
+              <div className="w-[260px] text-left text-[9.5px] leading-snug text-black">
+                <p className="font-bold">Pejabat Pembuat Komitmen</p>
+                <p className="font-bold">{unitKerjaUpper}</p>
+                <div className="h-14" />
+                <p className="font-bold underline">{ppkNama}</p>
+                <p className="font-bold">{ppkNipDisplay}</p>
+              </div>
             </div>
-          </div>
-        </div>
-      </PrintAutoFitSheet>
+          )}
+            </div>
+          </PrintAutoFitSheet>
+        ))}
+      </div>
     </div>
   );
 };

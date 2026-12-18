@@ -1171,6 +1171,8 @@ export async function fetchKegiatanFromSheet(
               enableLampiranSppd: Boolean(
                 parsed.header?.enableLampiranSppd ?? existingLocal?.header?.enableLampiranSppd
               ),
+              printSplitPrefs:
+                parsed.header?.printSplitPrefs || existingLocal?.header?.printSplitPrefs,
               narsumMode: parsed.header?.narsumMode || existingLocal?.header?.narsumMode,
               skTimMembers: parsed.header?.skTimMembers || existingLocal?.header?.skTimMembers,
               pengadaanItems: parsed.header?.pengadaanItems || existingLocal?.header?.pengadaanItems,
@@ -1421,6 +1423,7 @@ export async function fetchKegiatanFromSheet(
         jenisPerdin: (item.jenis_perdin || "Perdin Luar Kota") as HeaderData["jenisPerdin"],
         berangkatDari: String(item.berangkat_dari || "Jakarta"),
         enableLampiranSppd: Boolean(existingLocal?.header?.enableLampiranSppd),
+        printSplitPrefs: existingLocal?.header?.printSplitPrefs,
         narsumMode: existingLocal?.header?.narsumMode,
         skTimMembers: existingLocal?.header?.skTimMembers,
         pengadaanItems: existingLocal?.header?.pengadaanItems,

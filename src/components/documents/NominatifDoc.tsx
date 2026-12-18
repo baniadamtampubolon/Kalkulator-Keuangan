@@ -6,6 +6,11 @@ import { terbilang } from "@/lib/terbilang";
 import { formatPerdinOrDiklatText, isDiklatUhActive } from "@/lib/diklatHelper";
 import { Printer, Edit3, RotateCcw } from "lucide-react";
 import { PrintAutoFitSheet } from "./PrintAutoFitSheet";
+import { paginateItems } from "@/lib/printPaginationHelper";
+import {
+  PrintPaginationControl,
+  usePrintSplitState,
+} from "./PrintPaginationControl";
 
 interface NominatifDocProps {
   header: HeaderData;
@@ -19,6 +24,7 @@ interface NominatifDocProps {
 
 export const NominatifDoc: React.FC<NominatifDocProps> = ({
   header,
+  setHeader,
   rows,
   activeCols,
   activeUh,
@@ -26,6 +32,12 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
 }) => {
   const [isEditMode, setIsEditMode] = useState(false);
   const [renderKey, setRenderKey] = useState(0);
+  const { config: splitConfig, updateConfig: updateSplitConfig } = usePrintSplitState(
+    "nominatif",
+    header,
+    setHeader
+  );
+  const rowChunks = paginateItems(rows, splitConfig.enabled, splitConfig.rowsPerPage);
 
   // Format dates helper
   const formatDateIndo = (dStr: string) => {
@@ -227,15 +239,25 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
               Dokumen 3: Daftar Nominatif Rencana Kegiatan
             </h3>
             <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-              A4 Landscape Auto-Fit ({totalColumns} Kolom)
+              A4 Landscape Auto-Fit ({totalColumns} Kolom
+              {rowChunks.length > 1 ? ` • ${rowChunks.length} Halaman` : ""})
             </span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Tabel otomatis menyesuaikan ukuran font dan padding secara dinamis agar 100% muat pas di 1 lembar kertas A4 Landscape
+            {splitConfig.enabled
+              ? `Mode Bagi Halaman aktif (${splitConfig.rowsPerPage} baris/halaman) agar font tetap besar dan mudah dibaca saat dicetak`
+              : "Tabel otomatis menyesuaikan ukuran font dan padding secara dinamis agar 100% muat pas di 1 lembar kertas A4 Landscape"}
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <PrintPaginationControl
+            docKey="nominatif"
+            config={splitConfig}
+            onChange={updateSplitConfig}
+            totalItems={rows.length}
+            totalPages={rowChunks.length}
+          />
           {/* Edit on Canvas Toggle */}
           <button
             type="button"
@@ -283,31 +305,39 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
         </div>
       )}
 
-      {/* Nominatif Document Sheet (Landscape Print-ready with Tahoma Font) */}
-      <PrintAutoFitSheet
-        orientation="landscape"
-        printableWidthMm={277}
-        printableHeightMm={188}
-        isBundleMode={isBundleMode}
-        noBreakAfter={true}
-      >
-        <div
-          style={{ fontFamily: "Tahoma, 'Segoe UI', Geneva, Verdana, sans-serif" }}
-          contentEditable={isEditMode}
-          suppressContentEditableWarning={true}
-          className={`print-page print-page-landscape bg-white text-black p-4 md:p-6 rounded-2xl shadow-md border border-slate-200 mx-auto w-full max-w-[1240px] text-xs leading-normal space-y-3 transition-all ${
-            isEditMode ? "ring-2 ring-slate-300 ring-offset-2" : ""
-          }`}
-        >
-        {/* Document Title Header */}
-        <div className="text-center space-y-1 px-2" style={{ fontFamily: "Tahoma, Geneva, sans-serif" }}>
-          <h1 className="text-xs md:text-sm font-black tracking-wide uppercase text-black">
-            DAFTAR NOMINATIF RENCANA KEGIATAN
-          </h1>
-          <p className="text-[9.5px] md:text-[10.5px] font-bold text-black max-w-4xl mx-auto leading-tight">
-            {subtitleText}
-          </p>
-        </div>
+      {/* Nominatif Document Sheets (Landscape Print-ready with Tahoma Font) */}
+      <div className="space-y-8">
+        {rowChunks.map((chunk) => (
+          <PrintAutoFitSheet
+            key={chunk.pageIndex}
+            orientation="landscape"
+            printableWidthMm={277}
+            printableHeightMm={188}
+            isBundleMode={isBundleMode}
+            noBreakAfter={chunk.isLastPage}
+          >
+            <div
+              style={{ fontFamily: "Tahoma, 'Segoe UI', Geneva, Verdana, sans-serif" }}
+              contentEditable={isEditMode}
+              suppressContentEditableWarning={true}
+              className={`print-page print-page-landscape bg-white text-black p-4 md:p-6 rounded-2xl shadow-md border border-slate-200 mx-auto w-full max-w-[1240px] text-xs leading-normal space-y-3 transition-all ${
+                isEditMode ? "ring-2 ring-slate-300 ring-offset-2" : ""
+              }`}
+            >
+              {/* Document Title Header */}
+              <div className="text-center space-y-1 px-2" style={{ fontFamily: "Tahoma, Geneva, sans-serif" }}>
+                <h1 className="text-xs md:text-sm font-black tracking-wide uppercase text-black">
+                  DAFTAR NOMINATIF RENCANA KEGIATAN
+                </h1>
+                <p className="text-[9.5px] md:text-[10.5px] font-bold text-black max-w-4xl mx-auto leading-tight">
+                  {subtitleText}
+                </p>
+                {chunk.totalPages > 1 && (
+                  <p className="text-[9px] font-semibold text-black">
+                    Halaman {chunk.pageIndex + 1} dari {chunk.totalPages}
+                  </p>
+                )}
+              </div>
 
         {/* Dynamic Auto-Fitting Table */}
         <div className="w-full overflow-x-auto pt-1">
@@ -367,8 +397,9 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, idx) => {
+              {chunk.items.map((row, idx) => {
                 const hotelRow = (row.hotel || 0) + (row.penginapan30 || 0);
+                const globalNo = chunk.startIndex + idx + 1;
 
                 const tujuanDisplay =
                   row.tujuanKota
@@ -378,7 +409,7 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
                 return (
                   <tr key={row.id} className="border-b border-black text-black">
                     <td className="border border-black p-1 text-center font-bold">
-                      {idx + 1}
+                      {globalNo}
                     </td>
                     <td className="border border-black p-1 font-semibold">
                       {row.nama || "—"}
@@ -502,7 +533,8 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
                 );
               })}
 
-              {/* Total Footer Row */}
+              {/* Total Footer Row (rendered on final page only) */}
+              {chunk.isLastPage && (
               <tr className="font-bold border-t border-black bg-white text-black text-[9px]">
                 <td colSpan={8} className="border border-black p-0.5 text-center font-bold uppercase tracking-wider">
                   JUMLAH
@@ -601,11 +633,14 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
                   {grandTotal.toLocaleString("id-ID")}
                 </td>
               </tr>
+              )}
             </tbody>
           </table>
         </div>
 
-        {/* Terbilang Grand Total */}
+        {/* Terbilang Grand Total & Signatures (rendered on final page only) */}
+        {chunk.isLastPage && (
+        <>
         <div className="pt-2 text-xs font-sans">
           <p className="font-semibold text-black">
             Terbilang : &nbsp;
@@ -681,8 +716,12 @@ export const NominatifDoc: React.FC<NominatifDocProps> = ({
             </div>
           );
         })()}
-        </div>
-      </PrintAutoFitSheet>
+        </>
+        )}
+            </div>
+          </PrintAutoFitSheet>
+        ))}
+      </div>
     </div>
   );
 };

@@ -1873,7 +1873,11 @@ export default function Home() {
           {/* Tab 3: Nominatif */}
           {activeTab === "nominatif" &&
             (isPengadaan ? (
-              <NominatifPengadaanDoc header={header} isBundleMode={Boolean(bundleDocsToPrint)} />
+              <NominatifPengadaanDoc
+                header={header}
+                setHeader={setHeader}
+                isBundleMode={Boolean(bundleDocsToPrint)}
+              />
             ) : (
               <NominatifDoc
                 header={header}
@@ -1889,9 +1893,17 @@ export default function Home() {
           {/* Tab 4 (SK Tim): Tanda Terima */}
           {activeTab === "tanda-terima" &&
             (isSkTimActive ? (
-              <TandaTerimaSkTimDoc header={header} isBundleMode={Boolean(bundleDocsToPrint)} />
+              <TandaTerimaSkTimDoc
+                header={header}
+                setHeader={setHeader}
+                isBundleMode={Boolean(bundleDocsToPrint)}
+              />
             ) : (
-              <NominatifPengadaanDoc header={header} isBundleMode={Boolean(bundleDocsToPrint)} />
+              <NominatifPengadaanDoc
+                header={header}
+                setHeader={setHeader}
+                isBundleMode={Boolean(bundleDocsToPrint)}
+              />
             ))}
 
           {/* Tab 4: Rincian Biaya */}
@@ -1938,6 +1950,7 @@ export default function Home() {
             (isLampiranSppdActive ? (
               <LampiranSppdDoc
                 header={header}
+                setHeader={setHeader}
                 rows={rows}
                 activeUh={activeUh}
                 isBundleMode={Boolean(bundleDocsToPrint)}

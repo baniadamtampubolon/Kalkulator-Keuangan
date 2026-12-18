@@ -257,6 +257,12 @@ export interface HeaderData {
   jenisPerdin?: "Perdin Jabodetabekdung" | "Perdin Luar Kota" | "Perdin Luar Negeri";
   berangkatDari?: string;
   enableLampiranSppd?: boolean;
+  printSplitPrefs?: Partial<
+    Record<
+      "nominatif" | "lampiranSppd" | "skTim" | "nominatifPengadaan" | "memoTransfer",
+      { enabled: boolean; rowsPerPage: number }
+    >
+  >;
 }
 
 export interface SavedKegiatan {

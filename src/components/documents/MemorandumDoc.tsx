@@ -19,6 +19,11 @@ import {
   findPaguForMemorandum,
 } from "@/lib/anggaranHelper";
 import { PrintAutoFitSheet } from "./PrintAutoFitSheet";
+import { paginateItems } from "@/lib/printPaginationHelper";
+import {
+  PrintPaginationControl,
+  usePrintSplitState,
+} from "./PrintPaginationControl";
 
 interface MemorandumDocProps {
   header: HeaderData;
@@ -31,12 +36,18 @@ interface MemorandumDocProps {
 
 export const MemorandumDoc: React.FC<MemorandumDocProps> = ({
   header,
+  setHeader,
   rows,
   activeUh,
   isBundleMode = false,
 }) => {
   const [isEditMode, setIsEditMode] = useState(false);
   const [renderKey, setRenderKey] = useState(0);
+  const { config: splitConfig, updateConfig: updateSplitConfig } = usePrintSplitState(
+    "memoTransfer",
+    header,
+    setHeader
+  );
   const [paguInfo, setPaguInfo] = useState<{
     paguAkun: number | null;
     paguItem: number | null;
@@ -274,7 +285,16 @@ export const MemorandumDoc: React.FC<MemorandumDocProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!isPengadaan && (
+            <PrintPaginationControl
+              docKey="memoTransfer"
+              config={splitConfig}
+              onChange={updateSplitConfig}
+              totalItems={rows.length}
+              totalPages={paginateItems(rows, splitConfig.enabled, splitConfig.rowsPerPage).length}
+            />
+          )}
           {/* Edit on Canvas Toggle */}
           <button
             type="button"
@@ -604,11 +624,19 @@ export const MemorandumDoc: React.FC<MemorandumDocProps> = ({
         {/* ========================================================================= */}
         {/* HALAMAN 3: LAPORAN MEMORANDUM & RINCIAN TRANSFER                         */}
         {/* ========================================================================= */}
+        {(() => {
+          const transferChunks = isPengadaan
+            ? paginateItems(rows, false, splitConfig.rowsPerPage)
+            : paginateItems(rows, splitConfig.enabled, splitConfig.rowsPerPage);
+
+          return transferChunks.map((chunk) => (
         <PrintAutoFitSheet
+          key={`memo-p3-${chunk.pageIndex}`}
           orientation="portrait"
           printableWidthMm={isBundleMode ? 174 : 170}
           printableHeightMm={256}
           isBundleMode={isBundleMode}
+          noBreakAfter={chunk.isLastPage}
         >
           <div
             style={{ fontFamily: "Tahoma, 'Segoe UI', Geneva, Verdana, sans-serif" }}
@@ -630,9 +658,15 @@ export const MemorandumDoc: React.FC<MemorandumDocProps> = ({
               >
                 {judulKegiatan}
               </p>
+              {chunk.totalPages > 1 && (
+                <p className="text-[10px] font-semibold text-black">
+                  Lampiran Hal. {chunk.pageIndex + 1} dari {chunk.totalPages}
+                </p>
+              )}
             </div>
 
-            {/* Tabel 1: Kode Akun & Item Anggaran */}
+            {/* Tabel 1: Kode Akun & Item Anggaran (rendered on first Page 3 sheet only) */}
+            {chunk.isFirstPage && (
             <div className="pt-2">
               <table className="w-full border border-black text-xs font-sans border-collapse">
                 <thead style={{ backgroundColor: "#e5e7eb", WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>
@@ -753,6 +787,7 @@ export const MemorandumDoc: React.FC<MemorandumDocProps> = ({
                 </tbody>
               </table>
             </div>
+            )}
 
             {/* Seksi: RINCIAN TRANSFER */}
             <div className="pt-2 space-y-2">
@@ -802,7 +837,7 @@ export const MemorandumDoc: React.FC<MemorandumDocProps> = ({
                       </td>
                     </tr>
                   ) : (
-                    rows.map((r) => (
+                    chunk.items.map((r) => (
                       <tr key={r.id} className="border-b border-black">
                         <td
                           contentEditable={true}
@@ -830,33 +865,38 @@ export const MemorandumDoc: React.FC<MemorandumDocProps> = ({
                     ))
                   )}
 
-                  {/* Baris Total */}
-                  <tr className="border-b border-black font-bold">
-                    <td colSpan={2} className="border-r border-black p-2 text-right font-bold">
-                      Total
-                    </td>
-                    <td className="p-2 text-right font-bold font-sans">
-                      Rp{netTransferTotal.toLocaleString("id-ID")}
-                    </td>
-                  </tr>
+                  {/* Baris Total & Perihal (rendered on final Page 3 sheet only) */}
+                  {chunk.isLastPage && (
+                    <>
+                      <tr className="border-b border-black font-bold">
+                        <td colSpan={2} className="border-r border-black p-2 text-right font-bold">
+                          Total
+                        </td>
+                        <td className="p-2 text-right font-bold font-sans">
+                          Rp{netTransferTotal.toLocaleString("id-ID")}
+                        </td>
+                      </tr>
 
-                  {/* Footer Baris Perihal */}
-                  <tr>
-                    <td
-                      colSpan={3}
-                      contentEditable={true}
-                      suppressContentEditableWarning={true}
-                      className="p-2 text-left text-xs font-normal leading-relaxed cursor-text hover:bg-blue-50/40 focus:bg-blue-50/70 transition-colors"
-                      title="Klik langsung untuk mengedit perihal kegiatan"
-                    >
-                      Perihal: {judulKegiatan}
-                    </td>
-                  </tr>
+                      <tr>
+                        <td
+                          colSpan={3}
+                          contentEditable={true}
+                          suppressContentEditableWarning={true}
+                          className="p-2 text-left text-xs font-normal leading-relaxed cursor-text hover:bg-blue-50/40 focus:bg-blue-50/70 transition-colors"
+                          title="Klik langsung untuk mengedit perihal kegiatan"
+                        >
+                          Perihal: {judulKegiatan}
+                        </td>
+                      </tr>
+                    </>
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
         </PrintAutoFitSheet>
+          ));
+        })()}
       </div>
     </div>
   );

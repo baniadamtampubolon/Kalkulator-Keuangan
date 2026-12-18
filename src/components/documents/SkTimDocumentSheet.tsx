@@ -11,20 +11,32 @@ import {
 } from "@/lib/pengadaanHelper";
 import { Printer, Edit3, RotateCcw } from "lucide-react";
 import { PrintAutoFitSheet } from "./PrintAutoFitSheet";
+import { paginateItems } from "@/lib/printPaginationHelper";
+import {
+  PrintPaginationControl,
+  usePrintSplitState,
+} from "./PrintPaginationControl";
 
 interface SkTimDocumentSheetProps {
   header: HeaderData;
+  setHeader?: React.Dispatch<React.SetStateAction<HeaderData>>;
   variant: "nominatif" | "tanda-terima";
   isBundleMode?: boolean;
 }
 
 export const SkTimDocumentSheet: React.FC<SkTimDocumentSheetProps> = ({
   header,
+  setHeader,
   variant,
   isBundleMode = false,
 }) => {
   const [isEditMode, setIsEditMode] = useState(false);
   const [renderKey, setRenderKey] = useState(0);
+  const { config: splitConfig, updateConfig: updateSplitConfig } = usePrintSplitState(
+    "skTim",
+    header,
+    setHeader
+  );
 
   const isTandaTerima = variant === "tanda-terima";
   const rawMembers =
@@ -33,6 +45,7 @@ export const SkTimDocumentSheet: React.FC<SkTimDocumentSheetProps> = ({
       : getDefaultSkTimMembers();
   const rows = rawMembers.map(computeSkTimMemberRow);
   const calc = calculateSkTimTotals(rawMembers);
+  const rowChunks = paginateItems(rows, splitConfig.enabled, splitConfig.rowsPerPage);
 
   const formatRpCompact = (val: number) => {
     if (!val || isNaN(val)) return "-";
@@ -145,7 +158,7 @@ export const SkTimDocumentSheet: React.FC<SkTimDocumentSheetProps> = ({
                 : "Dokumen 3: Nominatif Honorarium SK Tim"}
             </h3>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800">
-              A4 Portrait
+              A4 Portrait{rowChunks.length > 1 ? ` • ${rowChunks.length} Halaman` : ""}
             </span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -155,7 +168,14 @@ export const SkTimDocumentSheet: React.FC<SkTimDocumentSheetProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <PrintPaginationControl
+            docKey="skTim"
+            config={splitConfig}
+            onChange={updateSplitConfig}
+            totalItems={rows.length}
+            totalPages={rowChunks.length}
+          />
           <button
             type="button"
             onClick={() => setIsEditMode(!isEditMode)}
@@ -202,31 +222,39 @@ export const SkTimDocumentSheet: React.FC<SkTimDocumentSheetProps> = ({
         </div>
       )}
 
-      {/* Portrait Printable Sheet */}
-      <PrintAutoFitSheet
-        orientation="portrait"
-        printableWidthMm={isBundleMode ? 176 : 182}
-        printableHeightMm={isBundleMode ? 264 : 268}
-        isBundleMode={isBundleMode}
-        noBreakAfter={true}
-      >
-        <div
-          style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
-          contentEditable={isEditMode}
-          suppressContentEditableWarning={true}
-          className={`print-page print-page-sktim bg-white text-black px-7 py-7 md:px-9 md:py-8 rounded-2xl shadow-md border border-slate-200 mx-auto max-w-[794px] text-[9.5px] leading-snug space-y-3 transition-all ${
-            isEditMode ? "ring-2 ring-slate-300 ring-offset-2" : ""
-          }`}
-        >
-          {/* Header Title */}
-          <div className="text-center space-y-0.5 pb-1">
-            <h1 className="text-[11px] font-bold uppercase tracking-normal text-black">
-              {isTandaTerima ? "TANDA TERIMA" : "NOMINATIF HONORARIUM SK TIM"}
-            </h1>
-            <p className="text-[11px] font-bold text-black leading-tight max-w-[92%] mx-auto">
-              {judulKegiatan}
-            </p>
-          </div>
+      {/* Portrait Printable Sheets */}
+      <div className="space-y-8">
+        {rowChunks.map((chunk) => (
+          <PrintAutoFitSheet
+            key={chunk.pageIndex}
+            orientation="portrait"
+            printableWidthMm={isBundleMode ? 176 : 182}
+            printableHeightMm={isBundleMode ? 264 : 268}
+            isBundleMode={isBundleMode}
+            noBreakAfter={chunk.isLastPage}
+          >
+            <div
+              style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
+              contentEditable={isEditMode}
+              suppressContentEditableWarning={true}
+              className={`print-page print-page-sktim bg-white text-black px-7 py-7 md:px-9 md:py-8 rounded-2xl shadow-md border border-slate-200 mx-auto max-w-[794px] text-[9.5px] leading-snug space-y-3 transition-all ${
+                isEditMode ? "ring-2 ring-slate-300 ring-offset-2" : ""
+              }`}
+            >
+              {/* Header Title */}
+              <div className="text-center space-y-0.5 pb-1">
+                <h1 className="text-[11px] font-bold uppercase tracking-normal text-black">
+                  {isTandaTerima ? "TANDA TERIMA" : "NOMINATIF HONORARIUM SK TIM"}
+                </h1>
+                <p className="text-[11px] font-bold text-black leading-tight max-w-[92%] mx-auto">
+                  {judulKegiatan}
+                </p>
+                {chunk.totalPages > 1 && (
+                  <p className="text-[9px] font-semibold text-black pt-0.5">
+                    Halaman {chunk.pageIndex + 1} dari {chunk.totalPages}
+                  </p>
+                )}
+              </div>
 
           {/* Main SK Tim Table */}
           <table className="w-full border-collapse border border-black text-[9.5px]">
@@ -253,10 +281,10 @@ export const SkTimDocumentSheet: React.FC<SkTimDocumentSheetProps> = ({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, idx) => (
+              {chunk.items.map((row, idx) => (
                 <tr key={row.id || idx} className="align-middle">
                   <td className="border border-black px-1 py-[3.5px] text-center">
-                    {idx + 1}
+                    {chunk.startIndex + idx + 1}
                   </td>
                   <td className="border border-black px-1.5 py-[3.5px] text-left">
                     {row.nama || "\u00A0"}
@@ -285,28 +313,31 @@ export const SkTimDocumentSheet: React.FC<SkTimDocumentSheetProps> = ({
                 </tr>
               ))}
 
-              {/* Summary Footer Row */}
-              <tr className="font-bold">
-                <td colSpan={3} className="border border-black px-2 py-1 text-center font-bold">
-                  JUMLAH
-                </td>
-                <td className="border border-black px-1.5 py-1 text-right"></td>
-                <td className="border border-black px-1.5 py-1 text-right whitespace-nowrap tabular-nums">
-                  {calc.subTotalBruto > 0 ? formatRpCompact(calc.subTotalBruto) : "Rp0"}
-                </td>
-                <td className="border border-black px-1 py-1"></td>
-                <td className="border border-black px-1.5 py-1 text-right whitespace-nowrap tabular-nums">
-                  {calc.nilaiPph > 0 ? formatRpCompact(calc.nilaiPph) : "Rp0"}
-                </td>
-                <td className="border border-black px-1.5 py-1 text-right whitespace-nowrap tabular-nums">
-                  {calc.jumlahBersih > 0 ? formatRpCompact(calc.jumlahBersih) : "Rp0"}
-                </td>
-                {isTandaTerima && <td className="border border-black px-1.5 py-1"></td>}
-              </tr>
+              {/* Summary Footer Row (final page only) */}
+              {chunk.isLastPage && (
+                <tr className="font-bold">
+                  <td colSpan={3} className="border border-black px-2 py-1 text-center font-bold">
+                    JUMLAH
+                  </td>
+                  <td className="border border-black px-1.5 py-1 text-right"></td>
+                  <td className="border border-black px-1.5 py-1 text-right whitespace-nowrap tabular-nums">
+                    {calc.subTotalBruto > 0 ? formatRpCompact(calc.subTotalBruto) : "Rp0"}
+                  </td>
+                  <td className="border border-black px-1 py-1"></td>
+                  <td className="border border-black px-1.5 py-1 text-right whitespace-nowrap tabular-nums">
+                    {calc.nilaiPph > 0 ? formatRpCompact(calc.nilaiPph) : "Rp0"}
+                  </td>
+                  <td className="border border-black px-1.5 py-1 text-right whitespace-nowrap tabular-nums">
+                    {calc.jumlahBersih > 0 ? formatRpCompact(calc.jumlahBersih) : "Rp0"}
+                  </td>
+                  {isTandaTerima && <td className="border border-black px-1.5 py-1"></td>}
+                </tr>
+              )}
             </tbody>
           </table>
 
-          {/* 3-Column Signature Block */}
+          {/* 3-Column Signature Block (final page only) */}
+          {chunk.isLastPage && (
           <div className="pt-5 pb-1">
             <div className="grid grid-cols-3 gap-4 text-left text-[9.5px] leading-snug text-black">
               {/* Left: PPK */}
@@ -337,8 +368,11 @@ export const SkTimDocumentSheet: React.FC<SkTimDocumentSheetProps> = ({
               </div>
             </div>
           </div>
-        </div>
-      </PrintAutoFitSheet>
+          )}
+            </div>
+          </PrintAutoFitSheet>
+        ))}
+      </div>
     </div>
   );
 };

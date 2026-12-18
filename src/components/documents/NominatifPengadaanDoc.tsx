@@ -14,23 +14,36 @@ import {
 import { Printer, Edit3, RotateCcw } from "lucide-react";
 import { PrintAutoFitSheet } from "./PrintAutoFitSheet";
 import { SkTimDocumentSheet } from "./SkTimDocumentSheet";
+import { paginateItems } from "@/lib/printPaginationHelper";
+import {
+  PrintPaginationControl,
+  usePrintSplitState,
+} from "./PrintPaginationControl";
 
 interface NominatifPengadaanDocProps {
   header: HeaderData;
+  setHeader?: React.Dispatch<React.SetStateAction<HeaderData>>;
   isBundleMode?: boolean;
 }
 
 export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
   header,
+  setHeader,
   isBundleMode = false,
 }) => {
   const [isEditMode, setIsEditMode] = useState(false);
   const [renderKey, setRenderKey] = useState(0);
+  const { config: splitConfig, updateConfig: updateSplitConfig } = usePrintSplitState(
+    "nominatifPengadaan",
+    header,
+    setHeader
+  );
 
   if (isSkTimHeader(header)) {
     return (
       <SkTimDocumentSheet
         header={header}
+        setHeader={setHeader}
         variant="nominatif"
         isBundleMode={isBundleMode}
       />
@@ -44,6 +57,7 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
     header.pengadaanItems && header.pengadaanItems.length > 0
       ? header.pengadaanItems
       : getDefaultPengadaanItems(spjType);
+  const itemChunks = paginateItems(items, splitConfig.enabled, splitConfig.rowsPerPage);
 
   const tax = header.pengadaanTax;
   const calc = calculatePengadaanTotals(items, tax);
@@ -161,7 +175,7 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
               Dokumen 3: Daftar Nominatif {spjMeta.label}
             </h3>
             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${spjMeta.badgeColor}`}>
-              A4 Landscape
+              A4 Landscape{itemChunks.length > 1 ? ` • ${itemChunks.length} Halaman` : ""}
             </span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -169,7 +183,14 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <PrintPaginationControl
+            docKey="nominatifPengadaan"
+            config={splitConfig}
+            onChange={updateSplitConfig}
+            totalItems={items.length}
+            totalPages={itemChunks.length}
+          />
           <button
             type="button"
             onClick={() => setIsEditMode(!isEditMode)}
@@ -217,31 +238,39 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
         </div>
       )}
 
-      {/* Landscape Printable Sheet */}
-      <PrintAutoFitSheet
-        orientation="landscape"
-        printableWidthMm={isBundleMode ? 277 : 267}
-        printableHeightMm={isBundleMode ? 188 : 180}
-        isBundleMode={isBundleMode}
-        noBreakAfter={true}
-      >
-        <div
-          style={{ fontFamily: "Tahoma, 'Segoe UI', Geneva, Verdana, sans-serif" }}
-          contentEditable={isEditMode}
-          suppressContentEditableWarning={true}
-          className={`print-page print-page-landscape bg-white text-black p-6 md:p-10 rounded-2xl shadow-md border border-slate-200 mx-auto max-w-[1120px] text-xs leading-snug space-y-6 transition-all ${
-            isEditMode ? "ring-2 ring-slate-300 ring-offset-2" : ""
-          }`}
-        >
-        {/* Title Block */}
-        <div className="text-center space-y-1">
-          <h1 className="font-bold text-sm md:text-base tracking-wide uppercase text-black">
-            DAFTAR NOMINATIF
-          </h1>
-          <p className="font-bold text-xs md:text-[13px] max-w-4xl mx-auto leading-snug text-black">
-            {judulKegiatan}
-          </p>
-        </div>
+      {/* Landscape Printable Sheets */}
+      <div className="space-y-8">
+        {itemChunks.map((chunk) => (
+          <PrintAutoFitSheet
+            key={chunk.pageIndex}
+            orientation="landscape"
+            printableWidthMm={isBundleMode ? 277 : 267}
+            printableHeightMm={isBundleMode ? 188 : 180}
+            isBundleMode={isBundleMode}
+            noBreakAfter={chunk.isLastPage}
+          >
+            <div
+              style={{ fontFamily: "Tahoma, 'Segoe UI', Geneva, Verdana, sans-serif" }}
+              contentEditable={isEditMode}
+              suppressContentEditableWarning={true}
+              className={`print-page print-page-landscape bg-white text-black p-6 md:p-10 rounded-2xl shadow-md border border-slate-200 mx-auto max-w-[1120px] text-xs leading-snug space-y-6 transition-all ${
+                isEditMode ? "ring-2 ring-slate-300 ring-offset-2" : ""
+              }`}
+            >
+              {/* Title Block */}
+              <div className="text-center space-y-1">
+                <h1 className="font-bold text-sm md:text-base tracking-wide uppercase text-black">
+                  DAFTAR NOMINATIF
+                </h1>
+                <p className="font-bold text-xs md:text-[13px] max-w-4xl mx-auto leading-snug text-black">
+                  {judulKegiatan}
+                </p>
+                {chunk.totalPages > 1 && (
+                  <p className="text-[10px] font-semibold text-black">
+                    Halaman {chunk.pageIndex + 1} dari {chunk.totalPages}
+                  </p>
+                )}
+              </div>
 
         {/* Main Nominatif Table */}
         {isMeeting ? (
@@ -278,13 +307,13 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {items.map((item, idx) => {
+                {chunk.items.map((item, idx) => {
                   const hariVal = item.jumlahHari !== undefined ? item.jumlahHari : 1;
                   const rowSub = getPengadaanItemSubTotal(item);
                   return (
                     <tr key={item.id || idx} className="border-b border-black">
                       <td className="border-r border-black p-2 text-center font-mono">
-                        {idx + 1}
+                        {chunk.startIndex + idx + 1}
                       </td>
                       <td className="border-r border-black p-2 text-left">
                         {item.uraian || "-"}
@@ -314,22 +343,25 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
                   );
                 })}
 
-                <tr className="font-bold">
-                  <td colSpan={5} className="border-r border-black p-2 text-right uppercase">
-                    SUB TOTAL
-                  </td>
-                  <td colSpan={2} className="border-r border-black p-2"></td>
-                  <td className="border-r border-black p-2 text-right font-mono whitespace-nowrap text-[13px]">
-                    {formatRpCompact(calc.subTotalBruto)}
-                  </td>
-                  <td className="p-2 text-right font-mono whitespace-nowrap text-[13px]">
-                    {formatRpCompact(calc.subTotalBruto)}
-                  </td>
-                </tr>
+                {chunk.isLastPage && (
+                  <tr className="font-bold">
+                    <td colSpan={5} className="border-r border-black p-2 text-right uppercase">
+                      SUB TOTAL
+                    </td>
+                    <td colSpan={2} className="border-r border-black p-2"></td>
+                    <td className="border-r border-black p-2 text-right font-mono whitespace-nowrap text-[13px]">
+                      {formatRpCompact(calc.subTotalBruto)}
+                    </td>
+                    <td className="p-2 text-right font-mono whitespace-nowrap text-[13px]">
+                      {formatRpCompact(calc.subTotalBruto)}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
 
-            {/* Tabel 2: Potongan Pajak (PPh 23 / PPN), Jumlah & Terbilang */}
+            {/* Tabel 2: Potongan Pajak (PPh 23 / PPN), Jumlah & Terbilang (final page only) */}
+            {chunk.isLastPage && (
             <table className="w-full table-fixed border-2 border-black border-collapse text-xs font-sans">
               <colgroup>
                 <col className="w-[4%]" />
@@ -389,6 +421,7 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
                 </tr>
               </tbody>
             </table>
+            )}
           </div>
         ) : (
         <div className="overflow-x-auto">
@@ -443,12 +476,12 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
             </thead>
 
             <tbody>
-              {items.map((item, idx) => {
+              {chunk.items.map((item, idx) => {
                 const rowSub = getPengadaanItemSubTotal(item);
                 return (
                   <tr key={item.id || idx} className="border-b border-black">
                     <td className="border-r border-black p-2 text-center font-mono">
-                      {idx + 1}
+                      {chunk.startIndex + idx + 1}
                     </td>
                     <td className="border-r border-black p-2 text-left">
                       {item.uraian || "-"}
@@ -471,29 +504,31 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
                       {ppnJenisDisplay}
                     </td>
 
-                    {/* Merged Vertically across all item rows: PPN NILAI, PPH 22, PPH 23, TOTAL */}
+                    {/* Merged Vertically across chunk item rows: PPN NILAI, PPH 22, PPH 23, TOTAL */}
                     {idx === 0 && (
                       <>
                         <td
-                          rowSpan={items.length}
+                          rowSpan={chunk.items.length}
                           className="border-r border-black p-2 text-center font-mono align-middle whitespace-nowrap"
                         >
-                          {calc.nilaiPpn > 0 ? formatNominalExcel(calc.nilaiPpn) : "-"}
+                          {chunk.isLastPage && calc.nilaiPpn > 0
+                            ? formatNominalExcel(calc.nilaiPpn)
+                            : "-"}
                         </td>
                         <td
-                          rowSpan={items.length}
+                          rowSpan={chunk.items.length}
                           className="border-r border-black p-2 text-center font-mono align-middle"
                         >
-                          {calc.pph22Text}
+                          {chunk.isLastPage ? calc.pph22Text : "-"}
                         </td>
                         <td
-                          rowSpan={items.length}
+                          rowSpan={chunk.items.length}
                           className="border-r border-black p-2 text-center font-mono align-middle"
                         >
-                          {calc.pph23Text}
+                          {chunk.isLastPage ? calc.pph23Text : "-"}
                         </td>
                         <td
-                          rowSpan={items.length}
+                          rowSpan={chunk.items.length}
                           className="p-2 text-center font-mono align-middle"
                         >
                           -
@@ -504,7 +539,9 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
                 );
               })}
 
-              {/* Summary Row 1: SUB TOTAL */}
+              {/* Summary Rows (final page only) */}
+              {chunk.isLastPage && (
+              <>
               <tr className="border-b border-black font-bold">
                 <td className="border-r border-black p-2 text-center"></td>
                 <td colSpan={4} className="border-r border-black p-2 text-center uppercase">
@@ -561,12 +598,15 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
                   <span>{terbilang(calc.jumlahBersihRounded)}</span>
                 </td>
               </tr>
+              </>
+              )}
             </tbody>
           </table>
         </div>
         )}
 
-        {/* 3 Signature Columns (Sesuai Excel Nominatif) */}
+        {/* 3 Signature Columns (Sesuai Excel Nominatif, final page only) */}
+        {chunk.isLastPage && (
         <div className="pt-8 pb-4">
           <div className="grid grid-cols-3 gap-6 text-left text-xs font-sans">
             {/* Left: PPK */}
@@ -621,8 +661,11 @@ export const NominatifPengadaanDoc: React.FC<NominatifPengadaanDocProps> = ({
             </div>
           </div>
         </div>
-        </div>
-      </PrintAutoFitSheet>
+        )}
+            </div>
+          </PrintAutoFitSheet>
+        ))}
+      </div>
     </div>
   );
 };
