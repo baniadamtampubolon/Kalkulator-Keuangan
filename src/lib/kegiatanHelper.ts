@@ -1,5 +1,6 @@
 import { SavedKegiatan, ParticipantRow } from "./types";
 import { STORAGE_KEY_REKAP } from "./rekapHelper";
+import { safeSetLocalStorage } from "./savePayloadHelper";
 
 export const STORAGE_KEY_KEGIATAN = "perdin_saved_kegiatan_list";
 
@@ -227,8 +228,9 @@ export function saveKegiatanRecord(
 ): {
   updatedList: SavedKegiatan[];
   isUpdate: boolean;
+  storageOk: boolean;
 } {
-  if (typeof window === "undefined") return { updatedList: [], isUpdate: false };
+  if (typeof window === "undefined") return { updatedList: [], isUpdate: false, storageOk: true };
 
   const currentList = getSavedKegiatanList();
   const existingIdx = currentList.findIndex(
@@ -266,18 +268,19 @@ export function saveKegiatanRecord(
 
   updatedList = sortKegiatanByNewest(updatedList);
 
-  try {
-    localStorage.setItem(STORAGE_KEY_KEGIATAN, JSON.stringify(updatedList));
+  const storageRes = safeSetLocalStorage(
+    STORAGE_KEY_KEGIATAN,
+    JSON.stringify(updatedList)
+  );
+  if (storageRes.ok) {
     window.dispatchEvent(
       new CustomEvent("kegiatan-list-updated", {
         detail: { updatedList, savedKegiatan: recordToSave, isUpdate },
       })
     );
-  } catch (err) {
-    console.error("Gagal menyimpan kegiatan ke localStorage:", err);
   }
 
-  return { updatedList, isUpdate };
+  return { updatedList, isUpdate, storageOk: storageRes.ok };
 }
 
 /**
@@ -294,8 +297,9 @@ export function deleteKegiatanRecord(idKegiatan: string): {
   const updatedList = currentList.filter((k) => k.idKegiatan !== idKegiatan);
 
   try {
-    // 1. Simpan daftar kegiatan yang baru
-    localStorage.setItem(STORAGE_KEY_KEGIATAN, JSON.stringify(updatedList));
+    // 1. Simpan daftar kegiatan yang baru & bersihkan legacy draft jika ada
+    safeSetLocalStorage(STORAGE_KEY_KEGIATAN, JSON.stringify(updatedList));
+    localStorage.removeItem(`draft_perdin_${idKegiatan}`);
 
     // 2. Bersihkan baris di Rekap Perdin berdasarkan idKegiatan, nomorMemo, dan namaKegiatan
     const rekapRaw = localStorage.getItem(STORAGE_KEY_REKAP);

@@ -42,6 +42,7 @@ interface ModalDatabaseSyncProps {
   onClose: () => void;
   header: HeaderData;
   rows: ParticipantRow[];
+  onSaveUnified?: () => Promise<boolean>;
   onMasterSyncSuccess?: (data: MasterSyncData) => void;
   currentPegawaiList: Pegawai[];
   currentSbmList: SbmRate[];
@@ -53,6 +54,7 @@ export const ModalDatabaseSync: React.FC<ModalDatabaseSyncProps> = ({
   onClose,
   header,
   rows,
+  onSaveUnified,
   onMasterSyncSuccess,
   currentPegawaiList,
   currentSbmList,
@@ -164,6 +166,23 @@ export const ModalDatabaseSync: React.FC<ModalDatabaseSyncProps> = ({
     }
     setIsSaving(true);
     setStatusMessage({ type: "info", text: "Menyimpan transaksi kegiatan & 48 kolom rekap ke Google Spreadsheet..." });
+    if (onSaveUnified) {
+      const ok = await onSaveUnified();
+      setIsSaving(false);
+      if (ok) {
+        setIsConnected(true);
+        setStatusMessage({
+          type: "success",
+          text: "Data SPJ aktif berhasil disimpan & disinkronkan ke Google Spreadsheet!",
+        });
+      } else {
+        setStatusMessage({
+          type: "error",
+          text: "Gagal menyimpan SPJ ke Cloud. Silakan periksa detail pesan pada form SPJ.",
+        });
+      }
+      return;
+    }
     const res = await savePerdinToGoogleSheet(header, rows, url);
     setIsSaving(false);
     if (res.success) {

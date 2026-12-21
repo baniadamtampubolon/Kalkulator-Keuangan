@@ -58,6 +58,8 @@ interface ParticipantGridProps {
   isSaved?: boolean;
   hasChanges?: boolean;
   isSaving?: boolean;
+  isCloudSynced?: boolean;
+  lastCloudSyncTime?: string | null;
   saveFeedback?: { type: "success" | "error" | "info"; text: string } | null;
   onSaveOrUpdate?: () => void;
   onClearFeedback?: () => void;
@@ -80,6 +82,8 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
   isSaved = false,
   hasChanges = false,
   isSaving = false,
+  isCloudSynced = false,
+  lastCloudSyncTime = null,
   saveFeedback = null,
   onSaveOrUpdate,
   onClearFeedback,
@@ -485,23 +489,34 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
                   <CloudUpload className={`w-3.5 h-3.5 ${isSaving ? "animate-bounce" : ""}`} />
                   <span>{isSaving ? "Menyimpan..." : "Simpan Data"}</span>
                 </button>
-              ) : hasChanges ? (
+              ) : hasChanges || !isCloudSynced ? (
                 <button
                   type="button"
                   onClick={onSaveOrUpdate}
                   disabled={isSaving}
                   className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer shadow-2xs transition-all disabled:opacity-50"
-                  title="Ada perubahan data! Klik untuk memperbarui Rekap Perdin"
+                  title={
+                    hasChanges
+                      ? "Ada perubahan data! Klik untuk memperbarui Rekap Perdin & Cloud"
+                      : "Data baru tersimpan di perangkat ini — klik untuk mengirim ulang ke Database Cloud"
+                  }
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isSaving ? "animate-spin" : ""}`} />
-                  <span>{isSaving ? "Memperbarui..." : "Update Data"}</span>
+                  <span>
+                    {isSaving
+                      ? "Mengirim..."
+                      : !isCloudSynced
+                      ? "Kirim Ulang ke Cloud"
+                      : "Update Data"}
+                  </span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={onSaveOrUpdate}
-                  className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer transition-all"
-                  title="Data telah tersimpan di Rekap Perdin"
+                  disabled={isSaving}
+                  className="btn-tactile inline-flex items-center gap-1.5 px-3.5 py-1 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer transition-all disabled:opacity-50"
+                  title="Data telah tersimpan di Rekap Perdin & Google Spreadsheet"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                   <span>Data Tersimpan</span>
@@ -1447,38 +1462,46 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
               className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                 !isSaved
                   ? "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
-                  : hasChanges
+                  : hasChanges || !isCloudSynced
                   ? "bg-amber-50 dark:bg-amber-950/50 text-amber-600 border border-amber-200/60"
                   : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 border border-emerald-200/60"
               }`}
             >
               {!isSaved ? (
                 <CloudUpload className="w-4 h-4" />
-              ) : hasChanges ? (
+              ) : hasChanges || !isCloudSynced ? (
                 <AlertCircle className="w-4 h-4" />
               ) : (
                 <CheckCircle2 className="w-4 h-4" />
               )}
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                   {!isSaved
                     ? "Draft belum tersimpan di Rekap Perdin"
                     : hasChanges
                     ? "Terdapat perubahan belum disimpan"
-                    : "Tersimpan di Rekap Perdin"}
+                    : !isCloudSynced
+                    ? "Tersimpan lokal, belum tersinkron ke Cloud"
+                    : `Tersimpan & tersinkron Cloud${lastCloudSyncTime ? ` · ${lastCloudSyncTime}` : ""}`}
                 </span>
                 <span
                   className={`text-[10.5px] font-medium px-2 py-0.5 rounded-md ${
                     !isSaved
                       ? "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
-                      : hasChanges
+                      : hasChanges || !isCloudSynced
                       ? "bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300"
                       : "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300"
                   }`}
                 >
-                  {!isSaved ? "Draft" : hasChanges ? "Perlu Update" : "Tersimpan"}
+                  {!isSaved
+                    ? "Draft"
+                    : hasChanges
+                    ? "Perlu Update"
+                    : !isCloudSynced
+                    ? "Lokal Saja"
+                    : "Tersinkron"}
                 </span>
               </div>
             </div>
@@ -1496,7 +1519,7 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
                 <CloudUpload className="w-4 h-4" />
                 <span>{isSaving ? "Menyimpan..." : "Simpan Data"}</span>
               </button>
-            ) : hasChanges ? (
+            ) : hasChanges || !isCloudSynced ? (
               <button
                 type="button"
                 onClick={onSaveOrUpdate}
@@ -1504,13 +1527,20 @@ export const ParticipantGrid: React.FC<ParticipantGridProps> = ({
                 className="btn-tactile inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer shadow-2xs disabled:opacity-50 transition-all"
               >
                 <RefreshCw className={`w-4 h-4 ${isSaving ? "animate-spin" : ""}`} />
-                <span>{isSaving ? "Memperbarui..." : "Update Data"}</span>
+                <span>
+                  {isSaving
+                    ? "Mengirim..."
+                    : !isCloudSynced
+                    ? "Kirim Ulang ke Cloud"
+                    : "Update Data"}
+                </span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={onSaveOrUpdate}
-                className="btn-tactile inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer transition-all"
+                disabled={isSaving}
+                className="btn-tactile inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer transition-all disabled:opacity-50"
               >
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                 <span>Data Tersimpan</span>

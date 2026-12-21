@@ -276,7 +276,7 @@ function doPost(e) {
     const action = payload.action;
     const ss = getSpreadsheet();
 
-    // 1. TAMBAH / UPDATE MASTER PEGAWAI
+    // 1. TAMBAH / UPDATE MASTER PEGAWAI (Header-Aware + Pertahankan Data Rekening Lama)
     if (action === 'SAVE_PEGAWAI') {
       const p = payload.pegawai || {};
       const pegawaiSheet = getOrCreateSheet(ss, SHEET_NAMES.PEGAWAI, DEFAULT_HEADERS.PEGAWAI);
@@ -284,24 +284,31 @@ function doPost(e) {
       const namaLengkap = (p.nama_lengkap || p.nama || '').trim();
       const nip = (p.nip || '').trim();
 
-      const rowData = [
-        idPegawai,
-        p.kode_nama || p.kodeNama || '',
-        p.no_urut || p.no || '',
-        namaLengkap,
-        nip,
-        p.jenis_kelamin || p.jenisKelamin || 'Laki-laki',
-        p.pangkat || '',
-        p.golongan || 'III/a',
-        p.jabatan || 'Pelaksana',
-        p.kelas_jabatan || p.kelasJabatan || '',
-        p.nama_bank || p.namaBank || '',
-        p.nomor_rekening || p.nomorRekening || '',
-        true,
-        new Date()
-      ];
+      if (!namaLengkap) {
+        return createJsonResponse({
+          status: 'error',
+          message: 'Nama lengkap pegawai wajib diisi.'
+        });
+      }
 
-      upsertPegawai(pegawaiSheet, idPegawai, namaLengkap, nip, rowData);
+      const pegawaiObj = {
+        id_pegawai: idPegawai,
+        kode_nama: String(p.kode_nama || p.kodeNama || '').trim(),
+        no_urut: String(p.no_urut || p.no || '').trim(),
+        nama_lengkap: namaLengkap,
+        nip: nip,
+        jenis_kelamin: String(p.jenis_kelamin || p.jenisKelamin || 'Laki-laki').trim(),
+        pangkat: String(p.pangkat || '').trim(),
+        golongan: String(p.golongan || 'III/a').trim(),
+        jabatan: String(p.jabatan || 'Pelaksana').trim(),
+        kelas_jabatan: String(p.kelas_jabatan || p.kelasJabatan || '').trim(),
+        nama_bank: String(p.nama_bank || p.namaBank || '').trim(),
+        nomor_rekening: String(p.nomor_rekening || p.nomorRekening || '').trim(),
+        is_active: true,
+        updated_at: new Date()
+      };
+
+      upsertPegawai(pegawaiSheet, idPegawai, namaLengkap, nip, pegawaiObj);
       logAction(ss, 'SAVE_PEGAWAI', idPegawai, 'Menambahkan/memperbarui data pegawai ' + namaLengkap);
 
       return createJsonResponse({
@@ -502,18 +509,23 @@ function doPost(e) {
       const rawKotaTujuan = header.kotaTujuanList;
       const kotaTujuanListStr = typeof rawKotaTujuan === 'string' ? rawKotaTujuan : JSON.stringify(rawKotaTujuan || []);
 
-      let payloadJsonStr = snapshotObj ? JSON.stringify(snapshotObj) : (header.payload_json || '');
-      if (payloadJsonStr.length > 48000 && snapshotObj) {
+      let payloadJsonStr = snapshotObj
+        ? JSON.stringify(compactSnapshotForCell(snapshotObj))
+        : (header.payload_json || '');
+
+      if (payloadJsonStr.length > 48500 && snapshotObj) {
         try {
-          const slimSnapshot = JSON.parse(JSON.stringify(snapshotObj));
-          if (Array.isArray(slimSnapshot.rows)) {
-            slimSnapshot.rows = slimSnapshot.rows.map(function(r) {
-              const copy = Object.assign({}, r);
-              if (Array.isArray(copy.riilItems) && copy.riilItems.length === 0) delete copy.riilItems;
-              return copy;
+          const compactObj = compactSnapshotForCell(snapshotObj);
+          if (spjTypeCheck === 'PERDIN') {
+            // Tier 2 fallback: simpan metadata & header lengkap, sedangkan rincian peserta tetap utuh di DB_PESERTA
+            const headerOnlySnapshot = Object.assign({}, compactObj, {
+              rows: [],
+              rowsInPesertaSheet: true
             });
+            payloadJsonStr = JSON.stringify(headerOnlySnapshot);
+          } else {
+            payloadJsonStr = JSON.stringify(compactObj);
           }
-          payloadJsonStr = JSON.stringify(slimSnapshot);
         } catch (slimErr) {}
       }
       if (payloadJsonStr.length > 49500) {
@@ -698,7 +710,8 @@ function doPost(e) {
         });
 
         if (pengadaanBatch.length > 0) {
-          const sheetCols = pengadaanSheet.getLastColumn() || DEFAULT_HEADERS.REKAP_PENGADAAN.length;
+          const sheetCols = Math.max(pengadaanSheet.getLastColumn(), DEFAULT_HEADERS.REKAP_PENGADAAN.length);
+          ensureSheetColumns(pengadaanSheet, sheetCols);
           const adjustedPengadaanBatch = pengadaanBatch.map(function(row) {
             if (row.length === sheetCols) return row;
             if (row.length < sheetCols) {
@@ -897,9 +910,10 @@ function doPost(e) {
         ]);
       });
 
-      // Batch write DB_PESERTA (adjust column count safely to match existing sheet)
+      // Batch write DB_PESERTA (expand sheet grid safely to prevent out-of-bounds)
       if (pesertaBatch.length > 0) {
         const pesertaCols = Math.max(pesertaSheet.getLastColumn(), pesertaBatch[0].length);
+        ensureSheetColumns(pesertaSheet, pesertaCols);
         const adjustedPesertaBatch = pesertaBatch.map(function(row) {
           if (row.length === pesertaCols) return row;
           if (row.length < pesertaCols) {
@@ -913,9 +927,10 @@ function doPost(e) {
           .setValues(adjustedPesertaBatch);
       }
 
-      // Batch write REKAP_PERDIN_48KOLOM
+      // Batch write REKAP_PERDIN_48KOLOM (expand sheet grid safely)
       if (rekapBatch.length > 0) {
-        const rekapCols = rekapSheet.getLastColumn();
+        const rekapCols = Math.max(rekapSheet.getLastColumn(), rekapBatch[0].length);
+        ensureSheetColumns(rekapSheet, rekapCols);
         const adjustedBatch = rekapBatch.map(function(row) {
           if (row.length === rekapCols) return row;
           if (row.length < rekapCols) {
@@ -928,10 +943,6 @@ function doPost(e) {
         rekapSheet.getRange(rekapSheet.getLastRow() + 1, 1, adjustedBatch.length, rekapCols)
           .setValues(adjustedBatch);
       }
-
-      // Pembersihan akhir baris hantu setelah penulisan selesai
-      pruneGhostRows(pesertaSheet);
-      pruneGhostRows(rekapSheet);
 
       const perdinFallbackTotal = validParticipants.reduce(function(acc, p) {
         return acc + parseAnggaranNumberGas(p.totalJumlah || p.totalBiaya || p.total_biaya);
@@ -975,13 +986,10 @@ function doPost(e) {
       });
     }
 
-    // 3. SINKRONISASI BARIS REKAP 48 KOLOM
+    // 3. SINKRONISASI BARIS REKAP 48 KOLOM (Batch In-Memory Read/Write Anti-Timeout)
     if (action === 'SYNC_REKAP') {
       const rawRekapRows = payload.rekapRows || [];
       const rekapSheet = getOrCreateSheet(ss, SHEET_NAMES.REKAP, DEFAULT_HEADERS.REKAP);
-
-      // Bersihkan baris hantu di spreadsheet terlebih dahulu
-      pruneGhostRows(rekapSheet);
 
       // FILTER ANTI-HANTU: Hanya baris yang memiliki nama pegawai ATAU nama kegiatan yang boleh diproses
       const rekapRows = Array.isArray(rawRekapRows) ? rawRekapRows.filter(rowObj => {
@@ -991,58 +999,81 @@ function doPost(e) {
       }) : [];
 
       if (rekapRows.length > 0) {
-        const lastRow = rekapSheet.getLastRow();
-        const headers = lastRow > 0
-          ? rekapSheet.getRange(1, 1, 1, rekapSheet.getLastColumn()).getValues()[0]
-          : DEFAULT_HEADERS.REKAP;
+        const allData = rekapSheet.getLastRow() >= 1 ? rekapSheet.getDataRange().getValues() : [DEFAULT_HEADERS.REKAP];
+        const headers = allData[0] || DEFAULT_HEADERS.REKAP;
+        const colCount = headers.length;
+        ensureSheetColumns(rekapSheet, colCount);
 
-        rekapRows.forEach(rowObj => {
-          const rowArray = headers.map(h => (rowObj[h] !== undefined && rowObj[h] !== null ? rowObj[h] : ''));
-          const namaPegawai = (rowObj['NAMA PEGAWAI INTERNAL INSPEKTORAT'] || rowObj['NAMA EXTERNAL'] || '').toString().trim();
-          const namaKegiatan = (rowObj['Nama Kegiatan'] || '').toString().trim();
-          const idKegiatan = (rowObj['id_kegiatan'] || rowObj['ID Kegiatan'] || rowObj['_spjBatchId'] || '').toString().trim();
-          const nomorMemo = (rowObj['nomor_memo'] || rowObj['Nomor Memo'] || '').toString().trim();
+        const existingRows = allData.length >= 2 ? allData.slice(1).map(function(r) {
+          const copy = r.slice(0, colCount);
+          while (copy.length < colCount) copy.push('');
+          return copy;
+        }) : [];
 
-          let updated = false;
-          if (rekapSheet.getLastRow() >= 2) {
-            const data = rekapSheet.getDataRange().getValues();
-            const colPegawai = headers.indexOf('NAMA PEGAWAI INTERNAL INSPEKTORAT');
-            const colPegawaiExt = headers.indexOf('NAMA EXTERNAL');
-            const colKegiatan = headers.indexOf('Nama Kegiatan');
-            const colIdKeg = headers.indexOf('id_kegiatan') !== -1 ? headers.indexOf('id_kegiatan') : headers.indexOf('ID Kegiatan');
-            const colMemo = headers.indexOf('nomor_memo') !== -1 ? headers.indexOf('nomor_memo') : headers.indexOf('Nomor Memo');
+        const colPegawai = headers.indexOf('NAMA PEGAWAI INTERNAL INSPEKTORAT');
+        const colPegawaiExt = headers.indexOf('NAMA EXTERNAL');
+        const colKegiatan = headers.indexOf('Nama Kegiatan');
+        const colIdKeg = headers.indexOf('id_kegiatan') !== -1 ? headers.indexOf('id_kegiatan') : headers.indexOf('ID Kegiatan');
+        const colMemo = headers.indexOf('nomor_memo') !== -1 ? headers.indexOf('nomor_memo') : headers.indexOf('Nomor Memo');
 
-            for (let i = 1; i < data.length; i++) {
-              const curPeg = (
-                (colPegawai !== -1 ? String(data[i][colPegawai] || '').trim() : '') ||
-                (colPegawaiExt !== -1 ? String(data[i][colPegawaiExt] || '').trim() : '')
-              );
-              const curKeg = colKegiatan !== -1 ? String(data[i][colKegiatan] || '').trim() : '';
-              const curIdKeg = colIdKeg !== -1 ? String(data[i][colIdKeg] || '').trim() : '';
-              const curMemo = colMemo !== -1 ? String(data[i][colMemo] || '').trim() : '';
+        // Indeksasi cepat O(1) di memori sebelum loop update
+        const idxByIdPeg = {};
+        const idxByMemoPeg = {};
+        const idxByKegPeg = {};
 
-              const isSamePerson = namaPegawai !== '' && curPeg.toLowerCase() === namaPegawai.toLowerCase();
+        for (let i = 0; i < existingRows.length; i++) {
+          const r = existingRows[i];
+          const curPeg = (
+            (colPegawai !== -1 ? String(r[colPegawai] || '').trim() : '') ||
+            (colPegawaiExt !== -1 ? String(r[colPegawaiExt] || '').trim() : '')
+          ).toLowerCase();
+          if (!curPeg) continue;
+          const curId = colIdKeg !== -1 ? String(r[colIdKeg] || '').trim().toLowerCase() : '';
+          const curMemo = colMemo !== -1 ? String(r[colMemo] || '').trim().toLowerCase() : '';
+          const curKeg = colKegiatan !== -1 ? String(r[colKegiatan] || '').trim().toLowerCase() : '';
+          if (curId && idxByIdPeg[curId + '|' + curPeg] === undefined) idxByIdPeg[curId + '|' + curPeg] = i;
+          if (curMemo && idxByMemoPeg[curMemo + '|' + curPeg] === undefined) idxByMemoPeg[curMemo + '|' + curPeg] = i;
+          if (curKeg && idxByKegPeg[curKeg + '|' + curPeg] === undefined) idxByKegPeg[curKeg + '|' + curPeg] = i;
+        }
 
-              // Match by primary key 1: ID Kegiatan + Pegawai
-              const isMatchById = idKegiatan !== '' && curIdKeg !== '' && curIdKeg.toLowerCase() === idKegiatan.toLowerCase() && isSamePerson;
+        let hasUpdates = false;
+        const rowsToAppend = [];
 
-              // Match by primary key 2: Nomor Memo + Pegawai
-              const isMatchByMemo = nomorMemo !== '' && curMemo !== '' && curMemo.toLowerCase() === nomorMemo.toLowerCase() && isSamePerson;
+        rekapRows.forEach(function(rowObj) {
+          const rowArray = headers.map(function(h) {
+            return rowObj[h] !== undefined && rowObj[h] !== null ? rowObj[h] : '';
+          });
+          const namaPegawai = (rowObj['NAMA PEGAWAI INTERNAL INSPEKTORAT'] || rowObj['NAMA EXTERNAL'] || '').toString().trim().toLowerCase();
+          const namaKegiatan = (rowObj['Nama Kegiatan'] || '').toString().trim().toLowerCase();
+          const idKegiatan = (rowObj['id_kegiatan'] || rowObj['ID Kegiatan'] || rowObj['_spjBatchId'] || '').toString().trim().toLowerCase();
+          const nomorMemo = (rowObj['nomor_memo'] || rowObj['Nomor Memo'] || '').toString().trim().toLowerCase();
 
-              // Match by Nama Kegiatan + Pegawai
-              const isMatchByKeg = namaKegiatan !== '' && curKeg !== '' && curKeg.toLowerCase() === namaKegiatan.toLowerCase() && isSamePerson;
-
-              if (isMatchById || isMatchByMemo || isMatchByKeg) {
-                rekapSheet.getRange(i + 1, 1, 1, rowArray.length).setValues([rowArray]);
-                updated = true;
-                break;
-              }
+          let matchIdx = -1;
+          if (namaPegawai) {
+            if (idKegiatan && idxByIdPeg[idKegiatan + '|' + namaPegawai] !== undefined) {
+              matchIdx = idxByIdPeg[idKegiatan + '|' + namaPegawai];
+            } else if (nomorMemo && idxByMemoPeg[nomorMemo + '|' + namaPegawai] !== undefined) {
+              matchIdx = idxByMemoPeg[nomorMemo + '|' + namaPegawai];
+            } else if (namaKegiatan && idxByKegPeg[namaKegiatan + '|' + namaPegawai] !== undefined) {
+              matchIdx = idxByKegPeg[namaKegiatan + '|' + namaPegawai];
             }
           }
-          if (!updated) {
-            rekapSheet.appendRow(rowArray);
+
+          if (matchIdx >= 0) {
+            existingRows[matchIdx] = rowArray;
+            hasUpdates = true;
+          } else {
+            rowsToAppend.push(rowArray);
           }
         });
+
+        if (hasUpdates && existingRows.length > 0) {
+          rekapSheet.getRange(2, 1, existingRows.length, colCount).setValues(existingRows);
+        }
+        if (rowsToAppend.length > 0) {
+          const appendStartRow = existingRows.length + 2;
+          rekapSheet.getRange(appendStartRow, 1, rowsToAppend.length, colCount).setValues(rowsToAppend);
+        }
       }
 
       logAction(ss, 'SYNC_REKAP', 'REKAP_48KOLOM', `Menyinkronkan ${rekapRows.length} baris rekap.`);
@@ -1421,6 +1452,77 @@ function doPost(e) {
  * Pembersih Baris Hantu Otomatis:
  * Mendukung tab DB_PESERTA, REKAP_PERDIN_48KOLOM, dan DB_KEGIATAN
  */
+/**
+ * Helper: Pastikan grid sheet memiliki jumlah kolom minimal sebelum getRange/setValues
+ */
+function ensureSheetColumns(sheet, requiredCols) {
+  if (!sheet || !requiredCols || requiredCols <= 0) return;
+  const currentMax = sheet.getMaxColumns();
+  if (currentMax < requiredCols) {
+    sheet.insertColumnsAfter(currentMax, requiredCols - currentMax);
+  }
+}
+
+/**
+ * Helper: Hapus banyak baris sekaligus dengan mengelompokkan blok baris berurutan dari bawah ke atas
+ */
+function deleteRowIndicesFast(sheet, rowIndices) {
+  if (!sheet || !Array.isArray(rowIndices) || rowIndices.length === 0) return;
+  const sortedDesc = rowIndices
+    .filter(function(n) { return typeof n === 'number' && n >= 2; })
+    .sort(function(a, b) { return b - a; });
+  if (sortedDesc.length === 0) return;
+
+  let runEnd = sortedDesc[0];
+  let runStart = sortedDesc[0];
+
+  for (let i = 1; i < sortedDesc.length; i++) {
+    const cur = sortedDesc[i];
+    if (cur === runStart) continue; // skip duplicate
+    if (cur === runStart - 1) {
+      runStart = cur;
+    } else {
+      sheet.deleteRows(runStart, runEnd - runStart + 1);
+      runEnd = cur;
+      runStart = cur;
+    }
+  }
+  sheet.deleteRows(runStart, runEnd - runStart + 1);
+}
+
+/**
+ * Helper: Ringkas objek snapshot kegiatan agar hemat karakter di sel payload_json (maks 50.000 char)
+ */
+function compactSnapshotForCell(snapshotObj) {
+  if (!snapshotObj || typeof snapshotObj !== 'object') return snapshotObj;
+  const copy = Object.assign({}, snapshotObj);
+  if (Array.isArray(copy.rows)) {
+    copy.rows = copy.rows.map(function(row) {
+      if (!row || typeof row !== 'object') return row;
+      const compactRow = {};
+      Object.keys(row).forEach(function(key) {
+        const val = row[key];
+        if (key === 'id' || key === 'nama') {
+          if (val !== undefined && val !== null) compactRow[key] = val;
+          return;
+        }
+        if (val === undefined || val === null || val === '' || val === 0 || val === false) return;
+        if (Array.isArray(val) && val.length === 0) return;
+        if (typeof val === 'object' && !Array.isArray(val)) {
+          const subKeys = Object.keys(val).filter(function(sk) {
+            const sv = val[sk];
+            return sv !== undefined && sv !== null && sv !== '' && sv !== 0 && sv !== false;
+          });
+          if (subKeys.length === 0) return;
+        }
+        compactRow[key] = val;
+      });
+      return compactRow;
+    });
+  }
+  return copy;
+}
+
 function pruneGhostRows(sheet) {
   if (!sheet || sheet.getLastRow() < 2) return;
   const data = sheet.getDataRange().getValues();
@@ -1438,7 +1540,8 @@ function pruneGhostRows(sheet) {
   const colKegiatanId = headers.indexOf('id_kegiatan');
   const colKegiatanNama = headers.indexOf('nama_kegiatan');
 
-  // Loop mundur dari baris paling bawah ke atas
+  const rowsToDelete = [];
+
   for (let i = data.length - 1; i >= 1; i--) {
     const row = data[i];
 
@@ -1447,9 +1550,8 @@ function pruneGhostRows(sheet) {
       const nama = String(row[colPesertaNama] || '').trim();
       const ext = colPesertaExt !== -1 ? String(row[colPesertaExt] || '').trim() : '';
       const idKeg = colPesertaKeg !== -1 ? String(row[colPesertaKeg] || '').trim() : '';
-      // Baris hantu jika tidak ada nama peserta ATAU tidak ada id_kegiatan
       if ((nama === '' && ext === '') || idKeg === '') {
-        sheet.deleteRow(i + 1);
+        rowsToDelete.push(i + 1);
       }
     }
     // 2. Deteksi jika ini sheet REKAP_PERDIN_48KOLOM
@@ -1457,9 +1559,8 @@ function pruneGhostRows(sheet) {
       const nama = colRekapInternal !== -1 ? String(row[colRekapInternal] || '').trim() : '';
       const ext = colRekapExternal !== -1 ? String(row[colRekapExternal] || '').trim() : '';
       const keg = colRekapKegiatan !== -1 ? String(row[colRekapKegiatan] || '').trim() : '';
-      // Baris hantu jika tidak ada nama pegawai internal maupun external, ATAU tidak ada nama kegiatan
       if ((nama === '' && ext === '') || keg === '') {
-        sheet.deleteRow(i + 1);
+        rowsToDelete.push(i + 1);
       }
     }
     // 3. Deteksi jika ini sheet DB_KEGIATAN
@@ -1467,27 +1568,82 @@ function pruneGhostRows(sheet) {
       const idKeg = String(row[colKegiatanId] || '').trim();
       const namaKeg = String(row[colKegiatanNama] || '').trim();
       if (idKeg === '' || namaKeg === '') {
-        sheet.deleteRow(i + 1);
+        rowsToDelete.push(i + 1);
       }
     }
   }
+
+  deleteRowIndicesFast(sheet, rowsToDelete);
 }
 
 /**
- * Helper: Simpan / Perbarui Baris Pegawai (Anti-Duplikasi berdasarkan ID, NIP, atau Nama)
+ * Helper: Simpan / Perbarui Baris Pegawai secara Header-Aware (Anti-Duplikasi & Pertahankan Rekening Lama)
  */
-function upsertPegawai(sheet, idPegawai, namaLengkap, nip, rowData) {
+function upsertPegawai(sheet, idPegawai, namaLengkap, nip, pegawaiObjOrArray) {
   if (!sheet) return;
+
+  if (sheet.getLastRow() === 0) {
+    ensureSheetColumns(sheet, DEFAULT_HEADERS.PEGAWAI.length);
+    sheet.appendRow(DEFAULT_HEADERS.PEGAWAI);
+  }
+
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0] || DEFAULT_HEADERS.PEGAWAI;
+  const missingHeaders = DEFAULT_HEADERS.PEGAWAI.filter(function(h) { return headers.indexOf(h) === -1; });
+  let finalHeaders = headers.slice();
+  if (missingHeaders.length > 0) {
+    const startCol = finalHeaders.length + 1;
+    ensureSheetColumns(sheet, startCol + missingHeaders.length - 1);
+    sheet.getRange(1, startCol, 1, missingHeaders.length).setValues([missingHeaders]);
+    finalHeaders = finalHeaders.concat(missingHeaders);
+  }
+
+  const pegawaiObj = Array.isArray(pegawaiObjOrArray)
+    ? DEFAULT_HEADERS.PEGAWAI.reduce(function(acc, key, idx) {
+        acc[key] = pegawaiObjOrArray[idx] !== undefined ? pegawaiObjOrArray[idx] : '';
+        return acc;
+      }, {})
+    : (pegawaiObjOrArray || {});
+
+  const preserveIfBlankKeys = {
+    kode_nama: true,
+    no_urut: true,
+    pangkat: true,
+    golongan: true,
+    jabatan: true,
+    kelas_jabatan: true,
+    nama_bank: true,
+    nomor_rekening: true
+  };
+
+  const buildRowForHeaders = function(existingRow) {
+    return finalHeaders.map(function(h, colIdx) {
+      const key = String(h || '').trim();
+      const hasExisting = existingRow && colIdx < existingRow.length;
+      const prevVal = hasExisting ? existingRow[colIdx] : '';
+
+      if (Object.prototype.hasOwnProperty.call(pegawaiObj, key)) {
+        const incomingVal = pegawaiObj[key];
+        const isBlankIncoming = incomingVal === '' || incomingVal === null || incomingVal === undefined;
+        if (hasExisting && isBlankIncoming && preserveIfBlankKeys[key] && String(prevVal || '').trim() !== '') {
+          return prevVal;
+        }
+        return incomingVal !== undefined && incomingVal !== null ? incomingVal : '';
+      }
+      return hasExisting ? prevVal : '';
+    });
+  };
+
+  ensureSheetColumns(sheet, finalHeaders.length);
+
   if (sheet.getLastRow() < 2) {
-    sheet.appendRow(rowData);
+    sheet.appendRow(buildRowForHeaders(null));
     return;
   }
 
   const data = sheet.getDataRange().getValues();
-  const headers = data[0] || [];
-  const idCol = headers.indexOf('id_pegawai');
-  const nameCol = headers.indexOf('nama_lengkap');
-  const nipCol = headers.indexOf('nip');
+  const idCol = finalHeaders.indexOf('id_pegawai');
+  const nameCol = finalHeaders.indexOf('nama_lengkap') !== -1 ? finalHeaders.indexOf('nama_lengkap') : finalHeaders.indexOf('nama');
+  const nipCol = finalHeaders.indexOf('nip');
 
   for (let i = 1; i < data.length; i++) {
     const curId = idCol >= 0 ? String(data[i][idCol] || '').trim() : '';
@@ -1499,12 +1655,13 @@ function upsertPegawai(sheet, idPegawai, namaLengkap, nip, rowData) {
     const isMatchName = namaLengkap && curName && curName === namaLengkap.toLowerCase();
 
     if (isMatchId || isMatchNip || isMatchName) {
-      sheet.getRange(i + 1, 1, 1, rowData.length).setValues([rowData]);
+      const updatedRow = buildRowForHeaders(data[i]);
+      sheet.getRange(i + 1, 1, 1, updatedRow.length).setValues([updatedRow]);
       return;
     }
   }
 
-  sheet.appendRow(rowData);
+  sheet.appendRow(buildRowForHeaders(null));
 }
 
 /**
@@ -1902,6 +2059,7 @@ function getOrCreateSheet(ss, sheetName, defaultHeaders) {
     });
     if (missingHeaders.length > 0) {
       const startCol = headers.length + 1;
+      ensureSheetColumns(sheet, startCol + missingHeaders.length - 1);
       sheet.getRange(1, startCol, 1, missingHeaders.length).setValues([missingHeaders]);
     }
   }
@@ -1968,6 +2126,7 @@ function upsertRowByHeaderObject(sheet, keyColumnName, keyValue, rowObject, defa
     const missingHeaders = defaultHeaders.filter(function(h) { return headers.indexOf(h) === -1; });
     if (missingHeaders.length > 0) {
       const startCol = headers.length + 1;
+      ensureSheetColumns(sheet, startCol + missingHeaders.length - 1);
       sheet.getRange(1, startCol, 1, missingHeaders.length).setValues([missingHeaders]);
       headers = headers.concat(missingHeaders);
     }
@@ -1977,6 +2136,8 @@ function upsertRowByHeaderObject(sheet, keyColumnName, keyValue, rowObject, defa
     const key = String(headerKey).trim();
     return rowObject[key] !== undefined && rowObject[key] !== null ? rowObject[key] : '';
   });
+
+  ensureSheetColumns(sheet, rowData.length);
 
   const keyIndex = headers.indexOf(keyColumnName);
   if (keyIndex !== -1 && lastRow >= 2) {
@@ -2023,11 +2184,16 @@ function deleteRowsByColumnValue(sheet, columnName, value) {
   const colIndex = headers.indexOf(columnName);
   if (colIndex === -1) return;
 
+  const targetLower = String(value || '').trim().toLowerCase();
+  if (!targetLower) return;
+
+  const rowsToDelete = [];
   for (let i = data.length - 1; i >= 1; i--) {
-    if (String(data[i][colIndex] || '').trim() === String(value || '').trim()) {
-      sheet.deleteRow(i + 1);
+    if (String(data[i][colIndex] || '').trim().toLowerCase() === targetLower) {
+      rowsToDelete.push(i + 1);
     }
   }
+  deleteRowIndicesFast(sheet, rowsToDelete);
 }
 
 /**
@@ -2052,6 +2218,8 @@ function deleteRekapRowsByKeys(sheet, criteria) {
   const curKeg = criteria.namaKegiatan ? String(criteria.namaKegiatan).trim().toLowerCase() : '';
   const oldKeg = criteria.oldNamaKegiatan ? String(criteria.oldNamaKegiatan).trim().toLowerCase() : '';
   const participantNames = (criteria.participantNames || []).map(function(n) { return String(n).trim().toLowerCase(); }).filter(Boolean);
+
+  const rowsToDelete = [];
 
   for (let i = data.length - 1; i >= 1; i--) {
     const row = data[i];
@@ -2102,9 +2270,11 @@ function deleteRekapRowsByKeys(sheet, criteria) {
     }
 
     if (shouldDelete) {
-      sheet.deleteRow(i + 1);
+      rowsToDelete.push(i + 1);
     }
   }
+
+  deleteRowIndicesFast(sheet, rowsToDelete);
 }
 
 function formatMultiTiket(pergi, pulang) {

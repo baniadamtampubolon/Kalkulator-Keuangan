@@ -1,6 +1,21 @@
 import { NextRequest } from "next/server";
 
 export const maxDuration = 60;
+const GAS_FETCH_TIMEOUT_MS = 55_000;
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = GAS_FETCH_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const DEFAULT_GAS_API_URL =
   "https://script.google.com/macros/s/AKfycbyHhSy4j0a3W0doKZ5JB_579IqkC5Cqjux7nuemnlbWUnTnVCKWGqlpcLXCYhrB6DuXcQ/exec";
@@ -31,7 +46,7 @@ export async function GET(request: NextRequest) {
       ? (targetGasUrl.includes("?") ? `${targetGasUrl}&${queryString}` : `${targetGasUrl}?${queryString}`)
       : targetGasUrl;
 
-    const res = await fetch(finalUrl, {
+    const res = await fetchWithTimeout(finalUrl, {
       method: "GET",
       headers: {
         Accept: "application/json",
@@ -79,10 +94,13 @@ export async function GET(request: NextRequest) {
       );
     }
   } catch (error: unknown) {
-    const errMsg = error instanceof Error ? error.message : String(error);
+    const isAbort = error instanceof Error && error.name === "AbortError";
+    const errMsg = isAbort
+      ? "Permintaan ke Google Apps Script melebihi batas waktu (55 detik). Silakan coba lagi."
+      : `Proxy Server Error: ${error instanceof Error ? error.message : String(error)}`;
     return Response.json(
-      { status: "error", message: `Proxy Server Error: ${errMsg}` },
-      { status: 500 }
+      { status: "error", message: errMsg },
+      { status: isAbort ? 504 : 500 }
     );
   }
 }
@@ -97,7 +115,7 @@ export async function POST(request: NextRequest) {
     const payload = { ...body };
     delete payload.customUrl;
 
-    const res = await fetch(targetGasUrl, {
+    const res = await fetchWithTimeout(targetGasUrl, {
       method: "POST",
       headers: {
         "Content-Type": "text/plain;charset=utf-8",
@@ -146,10 +164,13 @@ export async function POST(request: NextRequest) {
       );
     }
   } catch (error: unknown) {
-    const errMsg = error instanceof Error ? error.message : String(error);
+    const isAbort = error instanceof Error && error.name === "AbortError";
+    const errMsg = isAbort
+      ? "Penyimpanan ke Google Apps Script melebihi batas waktu (55 detik). Periksa koneksi atau coba kirim ulang."
+      : `Proxy Server Error: ${error instanceof Error ? error.message : String(error)}`;
     return Response.json(
-      { status: "error", message: `Proxy Server Error: ${errMsg}` },
-      { status: 500 }
+      { status: "error", message: errMsg },
+      { status: isAbort ? 504 : 500 }
     );
   }
 }

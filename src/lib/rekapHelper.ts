@@ -1,5 +1,6 @@
 import { HeaderData, ParticipantRow, SpjDocType } from "./types";
 import { getSavedKegiatanList } from "./kegiatanHelper";
+import { safeSetLocalStorage } from "./savePayloadHelper";
 import {
   calculateHeaderPengadaanTotals,
   getDefaultPengadaanItems,
@@ -765,15 +766,16 @@ export function saveOrUpdateRekapLocal(
 
   const finalDeduped = deduplicateRekapRows(updatedRekap);
 
-  try {
-    localStorage.setItem(STORAGE_KEY_REKAP, JSON.stringify(finalDeduped));
+  const storageRes = safeSetLocalStorage(
+    STORAGE_KEY_REKAP,
+    JSON.stringify(finalDeduped)
+  );
+  if (storageRes.ok) {
     window.dispatchEvent(
       new CustomEvent("rekap-perdin-updated", {
         detail: { updatedRekap: finalDeduped, batchId, isUpdate },
       })
     );
-  } catch (err) {
-    console.error("Failed to save to localStorage:", err);
   }
 
   return { updatedRekap: finalDeduped, isUpdate, batchId };

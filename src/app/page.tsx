@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Navbar, ActiveTab } from "@/components/Navbar";
 import { HeaderForm } from "@/components/HeaderForm";
 import { ChecklistFilter } from "@/components/ChecklistFilter";
@@ -47,6 +47,7 @@ import {
 } from "@/lib/googleSheetsService";
 import { getDefaultAnggaranData } from "@/lib/anggaranHelper";
 import { saveOrUpdateRekapLocal } from "@/lib/rekapHelper";
+import { mergePegawaiListsPreservingLocal } from "@/lib/savePayloadHelper";
 import { classifyMemoPerihalForForm, mergeAndSortMemoList } from "@/lib/memoHelper";
 import {
   generateIdKegiatan,
@@ -214,6 +215,9 @@ export default function Home() {
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [savedBatchId, setSavedBatchId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const isSavingRef = useRef<boolean>(false);
+  const localAddedPegawaiRef = useRef<Pegawai[]>([]);
+  const hasFilledParticipantsRef = useRef<boolean>(false);
   const [isReservingMemo, setIsReservingMemo] = useState<boolean>(false);
   const [memoReserveFeedback, setMemoReserveFeedback] = useState<{
     type: "success" | "error" | "info";
@@ -306,7 +310,12 @@ export default function Home() {
         let latestMemoPool: NomorMemo[] = [];
         if (masterRes.success && masterRes.data) {
           if (masterRes.data.pegawai && masterRes.data.pegawai.length > 0) {
-            setPegawaiList(masterRes.data.pegawai);
+            setPegawaiList(
+              mergePegawaiListsPreservingLocal(
+                masterRes.data.pegawai,
+                localAddedPegawaiRef.current
+              )
+            );
           }
           if (masterRes.data.sbm && masterRes.data.sbm.length > 0) {
             setSbmList(masterRes.data.sbm);
@@ -329,7 +338,9 @@ export default function Home() {
             if (prev.reservedMemo && prev.reservedMemo === prev.nomorMemo) {
               return prev;
             }
-            const isBlankTitle = !prev.keteranganKegiatan || prev.keteranganKegiatan.trim() === "";
+            const isBlankTitle =
+              (!prev.keteranganKegiatan || prev.keteranganKegiatan.trim() === "") &&
+              !hasFilledParticipantsRef.current;
             const tgl = prev.tanggalSpd || new Date().toISOString().split("T")[0];
             const kat = prev.kategoriSpj || "A";
             const idExistsInCloud =
@@ -723,14 +734,27 @@ export default function Home() {
     }
   };
 
-  // Handle Add New Pegawai to master list
+  // Track whether any participant name has been filled so background sync never clobbers an active draft
+  useEffect(() => {
+    hasFilledParticipantsRef.current = rows.some(
+      (r) => Boolean((r.nama && r.nama.trim() !== "") || (r.namaExternal && r.namaExternal.trim() !== ""))
+    );
+  }, [rows]);
+
+  // Handle Add New Pegawai to master list (deduplicated & preserved across background Cloud sync)
   const handleAddPegawai = (newPeg: Pegawai) => {
-    setPegawaiList((prev) => [...prev, newPeg]);
+    localAddedPegawaiRef.current = mergePegawaiListsPreservingLocal(
+      localAddedPegawaiRef.current,
+      [newPeg]
+    );
+    setPegawaiList((prev) => mergePegawaiListsPreservingLocal(prev, [newPeg]));
   };
 
   const handleMasterSyncSuccess = (data: MasterSyncData) => {
     if (data.pegawai && data.pegawai.length > 0) {
-      setPegawaiList(data.pegawai);
+      setPegawaiList(
+        mergePegawaiListsPreservingLocal(data.pegawai, localAddedPegawaiRef.current)
+      );
     }
     if (data.sbm && data.sbm.length > 0) {
       setSbmList(data.sbm);
@@ -744,7 +768,12 @@ export default function Home() {
   useEffect(() => {
     const syncInitialId = () => {
       setHeader((prev) => {
-        if (!editingOriginalId && !savedBatchId && (!prev.keteranganKegiatan || prev.keteranganKegiatan.trim() === "")) {
+        if (
+          !editingOriginalId &&
+          !savedBatchId &&
+          (!prev.keteranganKegiatan || prev.keteranganKegiatan.trim() === "") &&
+          !hasFilledParticipantsRef.current
+        ) {
           const tgl = prev.tanggalSpd || new Date().toISOString().split("T")[0];
           const kat = prev.kategoriSpj || "A";
           const nextNo = getNextNoKegiatan(tgl, kat);
@@ -766,8 +795,19 @@ export default function Home() {
     };
   }, [editingOriginalId, savedBatchId]);
 
+  const buildSnapshotSignature = (targetHeader: HeaderData, targetRows: ParticipantRow[]) => {
+    const spjType = targetHeader.spjType || "PERDIN";
+    if (spjType !== "PERDIN") {
+      return JSON.stringify({ header: targetHeader });
+    }
+    const namedRows = targetRows.filter((r) =>
+      Boolean((r.nama && r.nama.trim() !== "") || (r.namaExternal && r.namaExternal.trim() !== ""))
+    );
+    return JSON.stringify({ header: targetHeader, rows: namedRows });
+  };
+
   // Derive whether data is currently saved and whether any edits occurred since saving
-  const currentSnapshot = JSON.stringify({ header, rows });
+  const currentSnapshot = buildSnapshotSignature(header, rows);
   const isSaved = Boolean(savedSnapshot);
   const hasChanges = isSaved && currentSnapshot !== savedSnapshot;
 
@@ -814,7 +854,7 @@ export default function Home() {
     setEditingOriginalMemo(kegiatan.header?.nomorMemo || null);
     setCloudSyncedBatchId(kegiatan.idKegiatan);
     setSavedBatchId(kegiatan.idKegiatan);
-    setSavedSnapshot(JSON.stringify({ header: normalizedHeader, rows: kegiatan.rows }));
+    setSavedSnapshot(buildSnapshotSignature(normalizedHeader, kegiatan.rows));
     setIsCloudSynced(true);
     setLastCloudSyncTime(null);
     setActiveTab("input");
@@ -1069,7 +1109,8 @@ export default function Home() {
     }
   };
 
-  const handleSaveOrUpdateData = async () => {
+  const handleSaveOrUpdateData = async (): Promise<boolean> => {
+    if (isSavingRef.current) return false;
     const currentSpjType = header.spjType || "PERDIN";
     const isPengadaan = currentSpjType !== "PERDIN";
     const spjMeta = getSpjTypeMeta(currentSpjType);
@@ -1110,9 +1151,10 @@ export default function Home() {
             ? "Gagal menyimpan: Silakan isi minimal 1 penerima Honorarium SK Tim dengan nominal di atas Rp 0."
             : `Gagal menyimpan: Silakan isi minimal 1 item rincian ${spjMeta.shortLabel} dengan nominal di atas Rp 0.`,
         });
-        return;
+        return false;
       }
 
+      isSavingRef.current = true;
       setIsSaving(true);
       try {
         const today = header.tanggalSpd || new Date().toISOString().split("T")[0];
@@ -1238,7 +1280,7 @@ export default function Home() {
         setEditingOriginalTitle(updatedHeader.keteranganKegiatan || null);
         setEditingOriginalMemo(updatedHeader.nomorMemo || null);
         setSavedBatchId(idKegiatan);
-        setSavedSnapshot(JSON.stringify({ header: updatedHeader, rows }));
+        setSavedSnapshot(buildSnapshotSignature(updatedHeader, rows));
 
         const isNewRecord = !oldCloudBatchId;
         const sheetRes = await savePerdinToGoogleSheet(
@@ -1299,7 +1341,7 @@ export default function Home() {
         setEditingOriginalTitle(finalHeader.keteranganKegiatan || null);
         setEditingOriginalMemo(finalHeader.nomorMemo || null);
         setSavedBatchId(finalServerId);
-        setSavedSnapshot(JSON.stringify({ header: finalHeader, rows }));
+        setSavedSnapshot(buildSnapshotSignature(finalHeader, rows));
 
         // Perbarui state memoList dari gabungan bersama & segera refresh Cloud agar daftar lain ter-update
         setMemoList((prev) => mergeAndSortMemoList(prev));
@@ -1327,6 +1369,7 @@ export default function Home() {
               reassignNote,
           });
           setIsCompletionModalOpen(true);
+          return true;
         } else {
           setIsCloudSynced(false);
           setLastCloudSyncTime(null);
@@ -1334,6 +1377,7 @@ export default function Home() {
             type: "error",
             text: `Gagal menyimpan ke Database Cloud (${sheetRes.message}). Data baru tersimpan di perangkat ini—silakan klik "Kirim Ulang ke Cloud" agar masuk ke Daftar Kegiatan & MASTER_MEMO.`,
           });
+          return false;
         }
       } catch (err: unknown) {
         const errMsg = err instanceof Error ? err.message : String(err);
@@ -1341,10 +1385,11 @@ export default function Home() {
           type: "error",
           text: `Gagal menyimpan data: ${errMsg}`,
         });
+        return false;
       } finally {
+        isSavingRef.current = false;
         setIsSaving(false);
       }
-      return;
     }
 
     if (rows.length === 0) {
@@ -1352,7 +1397,7 @@ export default function Home() {
         type: "error",
         text: "Belum ada data pelaksana perjalanan dinas untuk disimpan.",
       });
-      return;
+      return false;
     }
 
     const validRows = rows.filter(
@@ -1364,9 +1409,10 @@ export default function Home() {
         type: "error",
         text: "Gagal menyimpan: Silakan pilih minimal 1 nama pegawai/peserta pada tabel sebelum menyimpan.",
       });
-      return;
+      return false;
     }
 
+    isSavingRef.current = true;
     setIsSaving(true);
     try {
       const today = header.tanggalSpd || new Date().toISOString().split("T")[0];
@@ -1455,7 +1501,7 @@ export default function Home() {
       setEditingOriginalTitle(updatedHeader.keteranganKegiatan || null);
       setEditingOriginalMemo(updatedHeader.nomorMemo || null);
       setSavedBatchId(idKegiatan);
-      setSavedSnapshot(JSON.stringify({ header: updatedHeader, rows: validRows }));
+      setSavedSnapshot(buildSnapshotSignature(updatedHeader, validRows));
 
       // 3. Kirim data transaksi dan baris rekap ke Google Spreadsheet Cloud
       const oldCloudBatchId = cloudSyncedBatchId || undefined;
@@ -1548,7 +1594,7 @@ export default function Home() {
       setEditingOriginalTitle(finalHeader.keteranganKegiatan || null);
       setEditingOriginalMemo(finalHeader.nomorMemo || null);
       setSavedBatchId(finalServerId);
-      setSavedSnapshot(JSON.stringify({ header: finalHeader, rows: finalValidRows }));
+      setSavedSnapshot(buildSnapshotSignature(finalHeader, finalValidRows));
 
       setMemoList((prev) => mergeAndSortMemoList(prev));
 
@@ -1576,6 +1622,7 @@ export default function Home() {
         });
         // Tampilkan Milestone Modal SPJ Selesai & Berhasil Disimpan ke Cloud
         setIsCompletionModalOpen(true);
+        return true;
       } else {
         setIsCloudSynced(false);
         setLastCloudSyncTime(null);
@@ -1583,6 +1630,7 @@ export default function Home() {
           type: "error",
           text: `Gagal mengirim ke Database Cloud (${sheetRes.message}). Data baru tersimpan di perangkat ini—silakan klik "Kirim Ulang ke Cloud" agar masuk ke Daftar Kegiatan & MASTER_MEMO.`,
         });
+        return false;
       }
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
@@ -1590,7 +1638,9 @@ export default function Home() {
         type: "error",
         text: `Gagal menyimpan data: ${errMsg}`,
       });
+      return false;
     } finally {
+      isSavingRef.current = false;
       setIsSaving(false);
     }
   };
@@ -1835,6 +1885,8 @@ export default function Home() {
                   isSaved={isSaved}
                   hasChanges={hasChanges}
                   isSaving={isSaving}
+                  isCloudSynced={isCloudSynced}
+                  lastCloudSyncTime={lastCloudSyncTime}
                   saveFeedback={saveFeedback}
                   onSaveOrUpdate={handleSaveOrUpdateData}
                   onClearFeedback={() => setSaveFeedback(null)}
@@ -2056,6 +2108,7 @@ export default function Home() {
         onClose={() => setIsDbModalOpen(false)}
         header={header}
         rows={rows}
+        onSaveUnified={handleSaveOrUpdateData}
         onMasterSyncSuccess={handleMasterSyncSuccess}
         currentPegawaiList={pegawaiList}
         currentSbmList={sbmList}
@@ -2095,8 +2148,10 @@ export default function Home() {
           const nextType = pendingNewSpjType || undefined;
           setIsConfirmNewModalOpen(false);
           setPendingNewSpjType(null);
-          await handleSaveOrUpdateData();
-          handleCreateNewKegiatan(nextType);
+          const savedOk = await handleSaveOrUpdateData();
+          if (savedOk) {
+            handleCreateNewKegiatan(nextType);
+          }
         }}
         hasUnsavedChanges={hasChanges || (!isSaved && rows.some((r) => Boolean(r.nama && r.nama.trim() !== "")))}
       />

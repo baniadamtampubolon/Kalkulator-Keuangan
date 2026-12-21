@@ -76,8 +76,9 @@ export const ModalTambahPegawai: React.FC<ModalTambahPegawaiProps> = ({
     try {
       const res = await savePegawaiToGoogleSheet(newPeg);
       setIsSaving(false);
+      // Tetap masukkan pegawai ke daftar lokal aktif agar bisa langsung dipilih meskipun Cloud sedang offline/sibuk
+      onSave(newPeg);
       if (res.success) {
-        onSave(newPeg);
         setFeedback({ type: "success", text: res.message || "Pegawai berhasil disimpan ke MASTER_PEGAWAI!" });
         setTimeout(() => {
           setNama("");
@@ -89,12 +90,19 @@ export const ModalTambahPegawai: React.FC<ModalTambahPegawaiProps> = ({
           onClose();
         }, 1200);
       } else {
-        setFeedback({ type: "error", text: res.message || "Gagal menyimpan pegawai." });
+        setFeedback({
+          type: "info",
+          text: `${res.message || "Gagal sinkron ke Cloud."} Pegawai sudah ditambahkan ke daftar sesi ini agar tetap dapat dipilih.`,
+        });
       }
     } catch (err: unknown) {
       setIsSaving(false);
+      onSave(newPeg);
       const errMsg = err instanceof Error ? err.message : String(err);
-      setFeedback({ type: "error", text: `Terjadi kesalahan: ${errMsg}` });
+      setFeedback({
+        type: "info",
+        text: `Cloud tidak merespons (${errMsg}). Pegawai tetap ditambahkan ke daftar lokal sesi ini.`,
+      });
     }
   };
 

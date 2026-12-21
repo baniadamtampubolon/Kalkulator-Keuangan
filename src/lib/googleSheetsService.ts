@@ -21,6 +21,12 @@ import {
   loadAnggaranData,
   refundLocalSpjFromAnggaran,
 } from "./anggaranHelper";
+import {
+  cleanupLegacyDraftPerdinKeys,
+  compactSavedKegiatanSnapshot,
+  hydrateParticipantRowDefaults,
+  safeSetLocalStorage,
+} from "./savePayloadHelper";
 
 export interface GasApiResponse<T = unknown> {
   status: "success" | "error";
@@ -91,6 +97,8 @@ export const APP_SCHEMA_VERSION = "2026.10.06-v2";
 export function checkAndAutoMigrateCache(): void {
   if (typeof window === "undefined") return;
   try {
+    // Selalu bersihkan legacy key draft_perdin_* yang menyebabkan QuotaExceededError
+    cleanupLegacyDraftPerdinKeys();
     const savedVersion = localStorage.getItem("perdin_app_version");
     if (savedVersion !== APP_SCHEMA_VERSION) {
       // Bersihkan URL kustom lama jika ada agar selalu memakai URL deployment production resmi
@@ -110,6 +118,7 @@ export function checkAndAutoMigrateCache(): void {
 export function purgeLocalBrowserCache(): void {
   if (typeof window === "undefined") return;
   try {
+    cleanupLegacyDraftPerdinKeys();
     localStorage.removeItem(STORAGE_KEY_URL);
     localStorage.removeItem(STORAGE_KEY_MASTER_CACHE);
     localStorage.removeItem("perdin_latest_spd_number");
@@ -122,6 +131,23 @@ export function purgeLocalBrowserCache(): void {
     localStorage.setItem("perdin_app_version", APP_SCHEMA_VERSION);
   } catch (err) {
     console.error("Gagal membersihkan cache lokal:", err);
+  }
+}
+
+
+const CLIENT_GAS_TIMEOUT_MS = 58_000;
+
+async function fetchGasWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = CLIENT_GAS_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -150,7 +176,7 @@ export async function executeGasRequest<T = unknown>(
         if (targetUrl) query.set("gasUrl", targetUrl);
         // Cache-buster: paksa browser (terutama Safari) untuk tidak menggunakan response lama
         query.set("_t", String(Date.now()));
-        const res = await fetch(`/api/gas?${query.toString()}`, {
+        const res = await fetchGasWithTimeout(`/api/gas?${query.toString()}`, {
           method: "GET",
           headers: { Accept: "application/json" },
           cache: "no-store",
@@ -170,7 +196,7 @@ export async function executeGasRequest<T = unknown>(
           );
         }
       } else {
-        const res = await fetch("/api/gas", {
+        const res = await fetchGasWithTimeout("/api/gas", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ ...payloadOrParams, customUrl: targetUrl }),
@@ -192,14 +218,17 @@ export async function executeGasRequest<T = unknown>(
         }
       }
     } catch (proxyErr) {
+      const isAbort = proxyErr instanceof Error && proxyErr.name === "AbortError";
       // Untuk GET yang idempotent boleh fallback ke direct fetch; untuk POST mutating hentikan agar tidak memicu double-write
-      if (method === "GET") {
+      if (method === "GET" && !isAbort) {
         shouldFallbackDirect = true;
       } else if (!shouldFallbackDirect) {
-        const errMsg = proxyErr instanceof Error ? proxyErr.message : String(proxyErr);
+        const errMsg = isAbort
+          ? "Batas waktu tunggu penyimpanan (58 detik) habis. Server Google Sheets mungkin sedang lambat — silakan periksa Daftar Kegiatan sebelum mengirim ulang."
+          : `Koneksi ke server proxy terputus saat mengirim data: ${proxyErr instanceof Error ? proxyErr.message : String(proxyErr)}`;
         return {
           status: "error",
-          message: `Koneksi ke server proxy terputus saat mengirim data: ${errMsg}`,
+          message: errMsg,
         };
       }
     }
@@ -440,7 +469,7 @@ export async function fetchMasterDataFromSheet(
       }
 
       if (typeof window !== "undefined") {
-        localStorage.setItem(STORAGE_KEY_MASTER_CACHE, JSON.stringify(normalizedData));
+        safeSetLocalStorage(STORAGE_KEY_MASTER_CACHE, JSON.stringify(normalizedData));
       }
       return { success: true, data: normalizedData, message: "Data master berhasil disinkronkan." };
     } else {
@@ -503,7 +532,7 @@ export async function savePegawaiToGoogleSheet(
           const currentList = cached.pegawai || [];
           const updatedList = [...currentList.filter((p) => p.nama !== pegawai.nama), { ...pegawai, idPegawai }];
           cached.pegawai = updatedList;
-          localStorage.setItem(STORAGE_KEY_MASTER_CACHE, JSON.stringify(cached));
+          safeSetLocalStorage(STORAGE_KEY_MASTER_CACHE, JSON.stringify(cached));
         } catch {
           // ignore
         }
@@ -526,7 +555,7 @@ export async function savePegawaiToGoogleSheet(
         const currentList = cached.pegawai || [];
         const updatedList = [...currentList.filter((p) => p.nama !== pegawai.nama), { ...pegawai, idPegawai }];
         cached.pegawai = updatedList;
-        localStorage.setItem(STORAGE_KEY_MASTER_CACHE, JSON.stringify(cached));
+        safeSetLocalStorage(STORAGE_KEY_MASTER_CACHE, JSON.stringify(cached));
       } catch {
         // ignore
       }
@@ -589,7 +618,7 @@ export async function fetchRekapFromSheet(
       }
 
       if (typeof window !== "undefined") {
-        localStorage.setItem("perdin_cached_rekap_data", JSON.stringify(combinedData));
+        safeSetLocalStorage("perdin_cached_rekap_data", JSON.stringify(combinedData));
       }
       return {
         success: true,
@@ -1181,14 +1210,17 @@ export async function fetchKegiatanFromSheet(
               pengadaanTax: parsed.header?.pengadaanTax || existingLocal?.header?.pengadaanTax,
             };
 
-            const normalizedRows: ParticipantRow[] = (parsed.rows as ParticipantRow[]).map((r, rIdx) => ({
-              ...r,
-              id: String(r.id || rIdx + 1),
-              tanggalMulai: cleanIsoDate(r.tanggalMulai, cleanTglSpd),
-              tanggalSelesai: cleanIsoDate(r.tanggalSelesai, cleanTglSpd),
-              checkInHotel: r.checkInHotel ? cleanIsoDate(r.checkInHotel, cleanTglSpd) : undefined,
-              checkOutHotel: r.checkOutHotel ? cleanIsoDate(r.checkOutHotel, cleanTglSpd) : undefined,
-            }));
+            const isPerdinSplitRows =
+              Boolean(parsed.rowsInPesertaSheet) ||
+              ((!normalizedHeader.spjType || normalizedHeader.spjType === "PERDIN") &&
+                parsed.rows.length === 0 &&
+                matchingPeserta.length > 0);
+
+            const normalizedRows: ParticipantRow[] = isPerdinSplitRows
+              ? matchingPeserta.map((p, idx) => pesertaRowToParticipant(p, idx))
+              : (parsed.rows as Partial<ParticipantRow>[]).map((r, rIdx) =>
+                  hydrateParticipantRowDefaults(r, rIdx, cleanTglSpd, cleanIsoDate)
+                );
 
             return {
               idKegiatan: parsed.idKegiatan || idKegiatan,
@@ -1500,9 +1532,9 @@ export async function fetchKegiatanFromSheet(
 
     const mergedKegiatanList = sortKegiatanByNewest([...parsedList, ...trulyNewLocalDrafts]);
 
-    // Simpan ke localStorage agar offline / subsequent render cepat
+    // Simpan ke localStorage dengan safe quota guard agar sync tidak gagal saat browser penuh
     if (typeof window !== "undefined") {
-      localStorage.setItem("perdin_saved_kegiatan_list", JSON.stringify(mergedKegiatanList));
+      safeSetLocalStorage("perdin_saved_kegiatan_list", JSON.stringify(mergedKegiatanList));
       window.dispatchEvent(new CustomEvent("kegiatan-list-updated", { detail: { updatedList: mergedKegiatanList } }));
     }
 
@@ -1683,6 +1715,8 @@ export async function savePerdinToGoogleSheet(
       ? loadAnggaranData()
       : null;
 
+  const compactSnapshot = compactSavedKegiatanSnapshot(fullSnapshot);
+
   const payload = {
     action: "SAVE_PERDIN",
     isNewRecord,
@@ -1744,9 +1778,8 @@ export async function savePerdinToGoogleSheet(
       skTimMembers: header.skTimMembers || [],
       pengadaanItems: effectivePengadaanItems,
       pengadaanTax: header.pengadaanTax || null,
-      payload_json: JSON.stringify(fullSnapshot),
     },
-    fullSnapshot,
+    fullSnapshot: compactSnapshot,
     participants: validParticipants.map((p) => ({
       pegawaiId: p.kodeNama || "",
       nomorSpd: p.nomorSpd || "01",
@@ -1865,13 +1898,8 @@ export async function savePerdinToGoogleSheet(
           ? validParticipants.map((p, idx) => ({ ...p, nomorSpd: finalSpdNumbers[idx] || p.nomorSpd }))
           : validParticipants;
 
-      localStorage.setItem(
-        `draft_perdin_${finalId}`,
-        JSON.stringify({
-          ...payload,
-          header: { ...payload.header, idKegiatan: finalId, nomorMemo: finalMemo },
-        })
-      );
+      // Bersihkan sisa legacy draft_perdin_* untuk mencegah kebocoran kuota localStorage
+      cleanupLegacyDraftPerdinKeys();
 
       // Jika simpan ke Cloud sukses & nomor memo diisi, perbarui statusnya ke TERPAKAI di Master Memo lokal (selalu gunakan Perihal Memo, bukan uraian)
       if (markMemoUsed && finalMemo) {
@@ -1913,7 +1941,7 @@ export async function savePerdinToGoogleSheet(
             } else {
               cached.memo.push(memoEntry);
             }
-            localStorage.setItem(STORAGE_KEY_MASTER_CACHE, JSON.stringify(cached));
+            safeSetLocalStorage(STORAGE_KEY_MASTER_CACHE, JSON.stringify(cached));
           }
         }
       }
@@ -2044,13 +2072,9 @@ export async function syncAllRekapToGoogleSheet(
     })
   );
 
-  // Simpan selalu ke localStorage
+  // Simpan selalu ke localStorage secara aman
   if (typeof window !== "undefined") {
-    try {
-      localStorage.setItem("perdin_cached_rekap_data", JSON.stringify(validRows));
-    } catch {
-      // ignore
-    }
+    safeSetLocalStorage("perdin_cached_rekap_data", JSON.stringify(validRows));
   }
 
   if (!url) {
@@ -2074,8 +2098,8 @@ export async function syncAllRekapToGoogleSheet(
       };
     } else {
       return {
-        success: true,
-        message: `Data berhasil disimpan di memori lokal (${json.message || "Spreadsheet sync pending"}).`,
+        success: false,
+        message: `Data tersimpan lokal, namun sinkronisasi ke Cloud gagal: ${json.message || "Spreadsheet sync gagal."}`,
       };
     }
   } catch (err: unknown) {
@@ -2109,7 +2133,7 @@ function removeMemoFromMasterCache(nomorMemo?: string, idKegiatanRef?: string): 
       return true;
     });
 
-    localStorage.setItem(STORAGE_KEY_MASTER_CACHE, JSON.stringify(cached));
+    safeSetLocalStorage(STORAGE_KEY_MASTER_CACHE, JSON.stringify(cached));
   } catch {
     // ignore
   }
@@ -2237,7 +2261,7 @@ export async function reserveMemoInGoogleSheet(params: {
         }
         cached.memo = list;
       }
-      localStorage.setItem(STORAGE_KEY_MASTER_CACHE, JSON.stringify(cached));
+      safeSetLocalStorage(STORAGE_KEY_MASTER_CACHE, JSON.stringify(cached));
       window.dispatchEvent(new CustomEvent("memo-list-updated"));
     } catch {
       // ignore local storage errors
@@ -2378,7 +2402,7 @@ export async function updateMemoInGoogleSheet(params: {
           const rawCache = localStorage.getItem(STORAGE_KEY_MASTER_CACHE);
           const cached: MasterSyncData = rawCache ? JSON.parse(rawCache) : {};
           cached.memo = normalizedServerMemos;
-          localStorage.setItem(STORAGE_KEY_MASTER_CACHE, JSON.stringify(cached));
+          safeSetLocalStorage(STORAGE_KEY_MASTER_CACHE, JSON.stringify(cached));
         } catch {
           // ignore
         }

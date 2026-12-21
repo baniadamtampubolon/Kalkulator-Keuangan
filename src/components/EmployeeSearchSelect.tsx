@@ -80,6 +80,17 @@ export const EmployeeSearchSelect: React.FC<EmployeeSearchSelectProps> = ({
     setSearchQuery("");
   };
 
+  const commitTypedNameAndClose = () => {
+    const typed = searchQuery.trim();
+    if (typed && typed !== value) {
+      const exactPeg = pegawaiList.find(
+        (p) => p.nama.trim().toLowerCase() === typed.toLowerCase()
+      );
+      onSelect(exactPeg ? exactPeg.nama : typed);
+    }
+    handleClose();
+  };
+
   // Auto focus input when opened
   useEffect(() => {
     if (isOpen) {
@@ -91,7 +102,7 @@ export const EmployeeSearchSelect: React.FC<EmployeeSearchSelectProps> = ({
     }
   }, [isOpen]);
 
-  // Close when clicking outside or scrolling
+  // Close when clicking outside or scrolling (auto-commit typed custom name if user clicks outside)
   useEffect(() => {
     if (!isOpen) return;
 
@@ -103,7 +114,15 @@ export const EmployeeSearchSelect: React.FC<EmployeeSearchSelectProps> = ({
         dropdownRef.current &&
         !dropdownRef.current.contains(target)
       ) {
-        handleClose();
+        const typed = searchQuery.trim();
+        if (typed && typed !== value) {
+          const exactPeg = pegawaiList.find(
+            (p) => p.nama.trim().toLowerCase() === typed.toLowerCase()
+          );
+          onSelect(exactPeg ? exactPeg.nama : typed);
+        }
+        setIsOpen(false);
+        setSearchQuery("");
       }
     };
 
@@ -120,7 +139,7 @@ export const EmployeeSearchSelect: React.FC<EmployeeSearchSelectProps> = ({
       window.removeEventListener("scroll", handleScrollOrResize, true);
       window.removeEventListener("resize", handleScrollOrResize);
     };
-  }, [isOpen]);
+  }, [isOpen, searchQuery, value, pegawaiList, onSelect]);
 
   // Keyboard navigation
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -169,7 +188,7 @@ export const EmployeeSearchSelect: React.FC<EmployeeSearchSelectProps> = ({
       {/* Trigger Box */}
       <div
         ref={triggerRef}
-        onClick={isOpen ? handleClose : handleOpen}
+        onClick={() => (isOpen ? commitTypedNameAndClose() : handleOpen())}
         className={`input-glass w-full min-h-[32px] px-2 py-1 flex items-center justify-between gap-1.5 cursor-pointer select-none transition-all ${
           isOpen ? "ring-2 ring-blue-500/30 border-blue-500 bg-white dark:bg-slate-900" : "hover:border-slate-300"
         } ${disabled ? "opacity-50 cursor-not-allowed bg-slate-100 dark:bg-slate-800" : ""}`}
