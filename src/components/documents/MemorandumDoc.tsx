@@ -14,6 +14,7 @@ import {
   SK_TIM_DEFAULT_URAIAN,
 } from "@/lib/pengadaanHelper";
 import { formatPerdinOrDiklatText, isDiklatUhActive } from "@/lib/diklatHelper";
+import { parseVerifikatorDisplay } from "@/lib/verifikatorHelper";
 import {
   ANGGARAN_UPDATED_EVENT,
   findPaguForMemorandum,
@@ -161,22 +162,9 @@ export const MemorandumDoc: React.FC<MemorandumDocProps> = ({
       : `NIP. ${header.ppkNip}`)
     : "NIP. 198301242008011006";
 
-  const verifikatorRaw = header.petugasVerifikasi || "Noviarty Ningsi Sumirat, NIP 19811112201001 2 001";
-  let verifikatorNama = "Noviarty Ningsi Sumirat";
-  let verifikatorNip = "NIP 19811112201001 2 001";
-
-  if (verifikatorRaw.toLowerCase().includes("taufik")) {
-    verifikatorNama = "Taufik Prasetyo";
-    verifikatorNip = "NIP 19900826202521 1 026";
-  } else if (verifikatorRaw.toLowerCase().includes("novi")) {
-    verifikatorNama = "Noviarty Ningsi Sumirat";
-    verifikatorNip = "NIP 19811112201001 2 001";
-  } else {
-    verifikatorNama = verifikatorRaw.split(",")[0].trim() || "Noviarty Ningsi Sumirat";
-    verifikatorNip = verifikatorRaw.includes("NIP")
-      ? verifikatorRaw.substring(verifikatorRaw.indexOf("NIP")).replace(/NIP\.?\s*/i, "NIP ").trim()
-      : "NIP 19811112201001 2 001";
-  }
+  const { nama: verifikatorNama, nip: verifikatorNip } = parseVerifikatorDisplay(
+    header.petugasVerifikasi
+  );
 
   const isDiklatMode = !isPengadaan && isDiklatUhActive(activeUh, rows);
 
@@ -613,7 +601,9 @@ export const MemorandumDoc: React.FC<MemorandumDocProps> = ({
                   <p>Petugas Verifikasi,</p>
                   <div className="space-y-0.5">
                     <p className="font-normal">{verifikatorNama}</p>
-                    <p className="font-mono text-[11px]">{verifikatorNip}</p>
+                    {verifikatorNip && (
+                      <p className="font-mono text-[11px]">{verifikatorNip}</p>
+                    )}
                   </div>
                 </div>
               </div>

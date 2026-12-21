@@ -22,6 +22,7 @@ import {
   ItemDetailItem,
 } from "@/data/mak_akun";
 import { CurrencyInput } from "./CurrencyInput";
+import { PetugasVerifikasiField } from "./PetugasVerifikasiField";
 import {
   calculatePengadaanTotals,
   calculateSkTimTotals,
@@ -1959,23 +1960,13 @@ export const PengadaanSpjForm: React.FC<PengadaanSpjFormProps> = ({
                 className="input-clean w-full h-10 px-3 text-xs font-medium"
               />
             </div>
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
-                Petugas Verifikasi
-              </label>
-              <select
-                value={header.petugasVerifikasi}
-                onChange={(e) => handleChangeHeader("petugasVerifikasi", e.target.value)}
-                className="input-clean w-full h-10 px-3 text-xs font-medium cursor-pointer"
-              >
-                <option value="Noviarty Ningsi Sumirat, S.E, NIP. 19811112201001 2 001">
-                  Noviarty Ningsi Sumirat, S.E
-                </option>
-                <option value="Taufik Prasetyo, SKom, NIP. 19900826202521 1 026">
-                  Taufik Prasetyo, S.Kom
-                </option>
-              </select>
-            </div>
+            <PetugasVerifikasiField
+              value={header.petugasVerifikasi}
+              onChange={(nextVal) => handleChangeHeader("petugasVerifikasi", nextVal)}
+              pegawaiList={pegawaiList}
+              selectClassName="input-clean w-full h-10 px-3 text-xs font-medium cursor-pointer"
+              labelClassName="text-xs font-semibold text-slate-700 dark:text-slate-300 block"
+            />
           </div>
 
           {/* Kolom 3: Penanggung Jawab Kegiatan / Yang Menerima */}

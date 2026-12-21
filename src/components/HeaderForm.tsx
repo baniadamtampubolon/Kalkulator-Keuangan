@@ -23,6 +23,7 @@ import {
 import { getMonthRoman, updateMemoNumberWithDate, getDefaultMemoNumber, parseMemoNumberParts } from "@/lib/calc";
 import { getMemoAssignStatus } from "@/lib/memoHelper";
 import { ModalTambahPegawai } from "./ModalTambahPegawai";
+import { PetugasVerifikasiField } from "./PetugasVerifikasiField";
 import {
   MapPin,
   Landmark,
@@ -157,38 +158,6 @@ export const HeaderForm: React.FC<HeaderFormProps> = ({
 
   const availableKabkot = getKabkotByProvinsi(header.provinsiTujuan);
   const availableKabkot2 = getKabkotByProvinsi(header.provinsiTujuan2 || "BANTEN");
-
-  // Opsi Petugas Verifikasi khusus: Hanya Taufik Prasetyo & Noviarty Ningsi Sumirat (Noviati)
-  const verifikatorOptions = React.useMemo(() => {
-    const foundTaufik = pegawaiList.find(
-      (p) => p.kodeNama === "Taufik" || (p.nama && p.nama.toLowerCase().includes("taufik"))
-    );
-    const foundNovi = pegawaiList.find(
-      (p) =>
-        p.kodeNama === "Novi" ||
-        (p.nama && (p.nama.toLowerCase().includes("noviart") || p.nama.toLowerCase().includes("noviat")))
-    );
-
-    const taufikObj = {
-      nama: foundTaufik?.nama || "Taufik Prasetyo, SKom",
-      nip: foundTaufik?.nip || "19900826202521 1 026",
-      value: foundTaufik?.nip
-        ? `${foundTaufik.nama}, NIP. ${foundTaufik.nip}`
-        : "Taufik Prasetyo, SKom, NIP. 19900826202521 1 026",
-      label: `Taufik Prasetyo, SKom (${foundTaufik?.jabatan || "Penata Layanan Operasional"})`,
-    };
-
-    const noviObj = {
-      nama: foundNovi?.nama || "Noviarty Ningsi Sumirat, S.E",
-      nip: foundNovi?.nip || "19811112201001 2 001",
-      value: foundNovi?.nip
-        ? `${foundNovi.nama}, NIP. ${foundNovi.nip}`
-        : "Noviarty Ningsi Sumirat, S.E, NIP. 19811112201001 2 001",
-      label: `Noviarty Ningsi Sumirat, S.E (${foundNovi?.jabatan || "Penyusun Bahan Kebijakan"})`,
-    };
-
-    return [taufikObj, noviObj];
-  }, [pegawaiList]);
 
   // Mode input Nomor Memorandum: standard segmented vs manual free text
   const isManualMemoMode = false;
@@ -1674,43 +1643,14 @@ export const HeaderForm: React.FC<HeaderFormProps> = ({
               </select>
             </div>
 
-            {/* Petugas Verifikasi (Hanya Taufik Prasetyo & Noviarty) */}
-            <div className="space-y-1.5">
-              <label className="font-semibold text-slate-800 dark:text-slate-200 block">
-                Petugas Verifikasi
-              </label>
-              <select
-                value={
-                  header.petugasVerifikasi && header.petugasVerifikasi.toLowerCase().includes("taufik")
-                    ? verifikatorOptions[0].value
-                    : header.petugasVerifikasi &&
-                      (header.petugasVerifikasi.toLowerCase().includes("noviart") ||
-                        header.petugasVerifikasi.toLowerCase().includes("noviat"))
-                    ? verifikatorOptions[1].value
-                    : header.petugasVerifikasi
-                }
-                onChange={(e) => handleChange("petugasVerifikasi", e.target.value)}
-                className="input-human w-full h-10 px-3 font-medium cursor-pointer"
-              >
-                <option value="">-- Pilih Petugas Verifikasi --</option>
-                {verifikatorOptions.map((v) => (
-                  <option key={v.value} value={v.value}>
-                    {v.label}
-                  </option>
-                ))}
-                {header.petugasVerifikasi &&
-                  !verifikatorOptions.some(
-                    (v) =>
-                      v.value === header.petugasVerifikasi ||
-                      header.petugasVerifikasi.toLowerCase().includes("taufik") ||
-                      header.petugasVerifikasi.toLowerCase().includes("novi")
-                  ) && (
-                    <option value={header.petugasVerifikasi}>
-                      {header.petugasVerifikasi}
-                    </option>
-                  )}
-              </select>
-            </div>
+            {/* Petugas Verifikasi (Daftar Terkurasi + Tambah dari Daftar Pegawai) */}
+            <PetugasVerifikasiField
+              value={header.petugasVerifikasi}
+              onChange={(nextVal) => handleChange("petugasVerifikasi", nextVal)}
+              pegawaiList={pegawaiList}
+              selectClassName="input-human w-full h-10 px-3 font-medium cursor-pointer"
+              labelClassName="font-semibold text-slate-800 dark:text-slate-200"
+            />
           </div>
         </div>
       </section>
